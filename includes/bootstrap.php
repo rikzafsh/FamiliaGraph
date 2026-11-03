@@ -1,0 +1,221 @@
+<?php
+/**
+ * bootstrap.php — dimuat oleh semua endpoint API dan halaman.
+ * Berisi: koneksi database, sesi login, proteksi CSRF, dan fungsi bantu umum.
+ */
+require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/response.php';
+
+date_default_timezone_set(APP_TIMEZONE);
+
+/* ------------------------------------------------------------------ */
+/* Database                                                             */
+/* ------------------------------------------------------------------ */
+
+/** Buat koneksi PDO baru. $selectDb=false dipakai installer sebelum database ada. */
+function connectDb(bool $selectDb = true): PDO
+{
+    $dsn = 'mysql:host=' . DB_HOST . ';port=' . DB_PORT . ';'
+         . ($selectDb ? 'dbname=' . DB_NAME . ';' : '')
+         . 'charset=utf8mb4';
+
+    return new PDO($dsn, DB_USER, DB_PASS, [
+        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES   => false,
+    ]);
+}
+
+/** Koneksi tunggal untuk satu request. */
+function db(): PDO
+{
+    static $pdo = null;
+    if ($pdo === null) {
+        $pdo = connectDb(true);
+    }
+    return $pdo;
+}
+
+/** True jika aplikasi belum siap: database/tabel belum ada atau belum ada akun admin. */
+function needsInstall(): bool
+{
+    try {
+        $count = (int) db()->query('SELECT COUNT(*) FROM pengguna')->fetchColumn();
+        db()->query('SELECT 1 FROM orang LIMIT 1');
+        db()->query('SELECT 1 FROM pernikahan LIMIT 1');
+        return $count === 0;
+    } catch (Throwable $e) {
+        return true;
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Sesi, login, CSRF                                                    */
+/* ------------------------------------------------------------------ */
+
+function startSession(): void
+{
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        return;
+    }
+    $secure = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+    session_name('familiagraph');
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path'     => '/',
+        'secure'   => $secure,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
+
+function currentUser(): ?array
+{
+    startSession();
+    if (!isset($_SESSION['uid'])) {
+        return null;
+    }
+    return ['id' => (int) $_SESSION['uid'], 'username' => (string) ($_SESSION['uname'] ?? '')];
+}
+
+function isLoggedIn(): bool
+{
+    return currentUser() !== null;
+}
+
+function csrfToken(): string
+{
+    startSession();
+    if (empty($_SESSION['csrf'])) {
+        $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf'];
+}
+
+function verifyCsrf(): void
+{
+    $sent = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['csrf'] ?? '');
+    if (!hash_equals(csrfToken(), (string) $sent)) {
+        fail('Sesi Anda sudah kedaluwarsa. Muat ulang halaman lalu coba lagi.', 419, ['code' => 'csrf']);
+    }
+}
+
+function requirePost(): void
+{
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        fail('Metode permintaan tidak diizinkan', 405);
+    }
+}
+
+function requireLogin(): void
+{
+    if (!isLoggedIn()) {
+        fail('Silakan masuk terlebih dahulu untuk melakukan perubahan.', 401, ['code' => 'auth']);
+    }
+}
+
+/** Boleh membaca data? (bergantung PUBLIC_READ) */
+function requireRead(): void
+{
+    if (!PUBLIC_READ && !isLoggedIn()) {
+        fail('Silakan masuk untuk melihat silsilah keluarga.', 401, ['code' => 'auth']);
+    }
+}
+
+/** Semua operasi tulis: wajib POST + login + token CSRF valid. */
+function requireWrite(): void
+{
+    requirePost();
+    requireLogin();
+    verifyCsrf();
+}
+
+/** Dipanggil di awal setiap endpoint API. */
+function apiBoot(): void
+{
+    set_exception_handler(function (Throwable $e) {
+        error_log('[FamiliaGraph] ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+        $msg = DEBUG
+            ? $e->getMessage()
+            : 'Terjadi kesalahan pada server. Pastikan database berjalan, lalu coba lagi.';
+        jsonResponse(['success' => false, 'message' => $msg], 500);
+    });
+    startSession();
+}
+
+/* ------------------------------------------------------------------ */
+/* Fungsi bantu data                                                    */
+/* ------------------------------------------------------------------ */
+
+function textLen(string $s): int
+{
+    return function_exists('mb_strlen') ? mb_strlen($s, 'UTF-8') : strlen($s);
+}
+
+/** Ubah baris database menjadi tipe data yang rapi untuk JSON. */
+function normalizeOrang(array $r): array
+{
+    foreach (['id', 'id_ayah', 'id_ibu', 'tahun_lahir', 'tahun_wafat', 'anak_ke'] as $k) {
+        $r[$k] = (!isset($r[$k]) || $r[$k] === '') ? null : (int) $r[$k];
+    }
+    $r['masih_hidup'] = ((int) ($r['masih_hidup'] ?? 1)) === 1;
+    $r['foto_url']    = !empty($r['foto']) ? UPLOAD_URL . $r['foto'] : null;
+    return $r;
+}
+
+function normalizePernikahan(array $r): array
+{
+    foreach (['id', 'id_suami', 'id_istri', 'tahun_menikah'] as $k) {
+        $r[$k] = (!isset($r[$k]) || $r[$k] === '') ? null : (int) $r[$k];
+    }
+    return $r;
+}
+
+/** Sembunyikan data pribadi bila pengunjung belum login. */
+function applyPrivacy(array $orang): array
+{
+    if (!isLoggedIn() && HIDE_PRIVATE_FOR_VISITORS) {
+        $orang['alamat']  = null;
+        $orang['catatan'] = null;
+    }
+    return $orang;
+}
+
+/** Hapus file foto dengan aman (hanya di dalam folder uploads). */
+function safeUnlink(?string $filename): void
+{
+    if (!$filename) {
+        return;
+    }
+    $path = UPLOAD_DIR . basename($filename);
+    if (is_file($path)) {
+        @unlink($path);
+    }
+}
+
+/** Kumpulan id semua keturunan (anak, cucu, dst.) dari seseorang. */
+function descendantIds(array $people, int $id): array
+{
+    $children = [];
+    foreach ($people as $pid => $p) {
+        if (!empty($p['id_ayah'])) {
+            $children[(int) $p['id_ayah']][] = (int) $pid;
+        }
+        if (!empty($p['id_ibu'])) {
+            $children[(int) $p['id_ibu']][] = (int) $pid;
+        }
+    }
+    $seen  = [];
+    $queue = [$id];
+    while ($queue) {
+        $cur = array_shift($queue);
+        foreach ($children[$cur] ?? [] as $c) {
+            if (!isset($seen[$c])) {
+                $seen[$c] = true;
+                $queue[]  = $c;
+            }
+        }
+    }
+    return array_keys($seen);
+}

@@ -1,270 +1,307 @@
 <?php
-require_once __DIR__ . '/../config.php';
-require_once __DIR__ . '/../includes/response.php';
+require_once __DIR__ . '/../includes/bootstrap.php';
+apiBoot();
 
-$action = $_REQUEST['action'] ?? 'list';
+$action = $_GET['action'] ?? '';
 
 switch ($action) {
-    case 'list':
-        listOrang($pdo);
-        break;
     case 'get':
-        getOrang($pdo);
-        break;
-    case 'options':
-        listOptions($pdo);
+        requireRead();
+        getOrang();
         break;
     case 'save':
-        saveOrang($pdo);
+        requireWrite();
+        saveOrang();
         break;
     case 'delete':
-        deleteOrang($pdo);
+        requireWrite();
+        deleteOrang();
         break;
     default:
-        jsonResponse(['success' => false, 'message' => 'Aksi tidak dikenal'], 400);
+        fail('Aksi tidak dikenal', 400);
 }
 
-/** Daftar semua orang, dengan nama ayah/ibu (join), mendukung pencarian ?q= */
-function listOrang(PDO $pdo): void
+/** Ambil satu orang (untuk form edit / detail). */
+function getOrang(): void
 {
-    $q = trim($_GET['q'] ?? '');
-
-    $sql = "SELECT o.*, ayah.nama_lengkap AS nama_ayah, ibu.nama_lengkap AS nama_ibu
-            FROM orang o
-            LEFT JOIN orang ayah ON o.id_ayah = ayah.id
-            LEFT JOIN orang ibu  ON o.id_ibu  = ibu.id";
-    $params = [];
-
-    if ($q !== '') {
-        $sql .= ' WHERE o.nama_lengkap LIKE :q OR o.nama_panggilan LIKE :q';
-        $params[':q'] = "%{$q}%";
-    }
-    $sql .= ' ORDER BY o.nama_lengkap ASC';
-
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute($params);
-
-    $data = $stmt->fetchAll();
-    foreach ($data as &$row) {
-        $row['foto_url'] = $row['foto'] ? UPLOAD_URL . $row['foto'] : null;
-    }
-
-    jsonResponse(['success' => true, 'data' => $data]);
-}
-
-/** Ambil satu orang berdasarkan id (untuk mengisi form edit) */
-function getOrang(PDO $pdo): void
-{
-    $id = (int) ($_GET['id'] ?? 0);
-    $stmt = $pdo->prepare('SELECT * FROM orang WHERE id = ?');
-    $stmt->execute([$id]);
+    $stmt = db()->prepare('SELECT * FROM orang WHERE id = ?');
+    $stmt->execute([(int) ($_GET['id'] ?? 0)]);
     $row = $stmt->fetch();
-
     if (!$row) {
-        jsonResponse(['success' => false, 'message' => 'Data tidak ditemukan'], 404);
+        fail('Data tidak ditemukan', 404);
     }
-    $row['foto_url'] = $row['foto'] ? UPLOAD_URL . $row['foto'] : null;
-
-    jsonResponse(['success' => true, 'data' => $row]);
+    jsonResponse(['success' => true, 'data' => applyPrivacy(normalizeOrang($row))]);
 }
 
-/** Daftar ringkas orang untuk dropdown pilih ayah/ibu/pasangan. exclude=id untuk mencegah memilih diri sendiri */
-function listOptions(PDO $pdo): void
+/** Baca input angka opsional: '' -> null. */
+function intOrNull(string $key): ?int
 {
-    $exclude = (int) ($_GET['exclude'] ?? 0);
-    $stmt = $pdo->prepare(
-        'SELECT id, nama_lengkap, nama_panggilan, jenis_kelamin
-         FROM orang WHERE id != ? ORDER BY nama_lengkap ASC'
-    );
-    $stmt->execute([$exclude]);
-
-    jsonResponse(['success' => true, 'data' => $stmt->fetchAll()]);
+    if (!isset($_POST[$key])) {
+        return null;
+    }
+    $v = trim((string) $_POST[$key]);
+    return $v === '' ? null : (int) $v;
 }
 
-/** Simpan (tambah/ubah) data orang. Dikirim sebagai multipart/form-data agar bisa membawa file foto. */
-function saveOrang(PDO $pdo): void
+/** Simpan (tambah/ubah) orang. Dikirim sebagai multipart/form-data agar bisa membawa foto. */
+function saveOrang(): void
 {
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-        jsonResponse(['success' => false, 'message' => 'Method tidak diizinkan'], 405);
-    }
+    $pdo = db();
 
     $id             = (int) ($_POST['id'] ?? 0);
-    $nama_lengkap   = trim($_POST['nama_lengkap'] ?? '');
-    $nama_panggilan = trim($_POST['nama_panggilan'] ?? '');
-    $tahun_lahir    = ($_POST['tahun_lahir'] ?? '') !== '' ? (int) $_POST['tahun_lahir'] : null;
-    $masih_hidup    = isset($_POST['masih_hidup']) && $_POST['masih_hidup'] == '1' ? 1 : 0;
-    $tahun_wafat    = (!$masih_hidup && ($_POST['tahun_wafat'] ?? '') !== '') ? (int) $_POST['tahun_wafat'] : null;
-    $gelar_depan    = trim($_POST['gelar_depan'] ?? '');
-    $gelar_belakang = trim($_POST['gelar_belakang'] ?? '');
-    $alamat         = trim($_POST['alamat'] ?? '');
-    $id_ayah        = ($_POST['id_ayah'] ?? '') !== '' ? (int) $_POST['id_ayah'] : null;
-    $id_ibu         = ($_POST['id_ibu'] ?? '') !== '' ? (int) $_POST['id_ibu'] : null;
-    $catatan        = trim($_POST['catatan'] ?? '');
-    $anak_ke        = ($_POST['anak_ke'] ?? '') !== '' ? (int) $_POST['anak_ke'] : null;
-    $jenis_kelamin  = $_POST['jenis_kelamin'] ?? '';
-    $hapus_foto     = isset($_POST['hapus_foto']) && $_POST['hapus_foto'] == '1';
+    $nama_lengkap   = trim((string) ($_POST['nama_lengkap'] ?? ''));
+    $nama_panggilan = trim((string) ($_POST['nama_panggilan'] ?? ''));
+    $gelar_depan    = trim((string) ($_POST['gelar_depan'] ?? ''));
+    $gelar_belakang = trim((string) ($_POST['gelar_belakang'] ?? ''));
+    $alamat         = trim((string) ($_POST['alamat'] ?? ''));
+    $catatan        = trim((string) ($_POST['catatan'] ?? ''));
+    $jenis_kelamin  = (string) ($_POST['jenis_kelamin'] ?? '');
+    $masih_hidup    = (($_POST['masih_hidup'] ?? '1') === '1') ? 1 : 0;
+    $tahun_lahir    = intOrNull('tahun_lahir');
+    $tahun_wafat    = $masih_hidup ? null : intOrNull('tahun_wafat');
+    $id_ayah        = intOrNull('id_ayah');
+    $id_ibu         = intOrNull('id_ibu');
+    $anak_ke        = intOrNull('anak_ke');
+    $hapus_foto     = (($_POST['hapus_foto'] ?? '0') === '1');
+
+    // Seluruh orang dimuat sekali untuk berbagai pengecekan konsistensi.
+    $people = [];
+    foreach ($pdo->query('SELECT id, nama_lengkap, jenis_kelamin, tahun_lahir, id_ayah, id_ibu FROM orang') as $r) {
+        $people[(int) $r['id']] = $r;
+    }
+    if ($id > 0 && !isset($people[$id])) {
+        fail('Data tidak ditemukan', 404);
+    }
 
     // ---- Validasi ----
     $errors = [];
+
     if ($nama_lengkap === '') {
         $errors[] = 'Nama lengkap wajib diisi';
+    } elseif (textLen($nama_lengkap) > 150) {
+        $errors[] = 'Nama lengkap maksimal 150 karakter';
     }
     if (!in_array($jenis_kelamin, ['L', 'P'], true)) {
         $errors[] = 'Jenis kelamin wajib dipilih';
     }
-    if ($id > 0 && $id_ayah === $id) {
-        $errors[] = 'Seseorang tidak boleh menjadi ayah dari dirinya sendiri';
+    if (textLen($nama_panggilan) > 50 || textLen($gelar_depan) > 50 || textLen($gelar_belakang) > 50) {
+        $errors[] = 'Nama panggilan dan gelar maksimal 50 karakter';
     }
-    if ($id > 0 && $id_ibu === $id) {
-        $errors[] = 'Seseorang tidak boleh menjadi ibu dari dirinya sendiri';
+    foreach (['tahun_lahir' => $tahun_lahir, 'tahun_wafat' => $tahun_wafat] as $label => $yr) {
+        if ($yr !== null && ($yr < 1000 || $yr > 2100)) {
+            $errors[] = 'Tahun ' . ($label === 'tahun_lahir' ? 'lahir' : 'wafat') . ' harus antara 1000 dan 2100';
+        }
+    }
+    if ($anak_ke !== null && ($anak_ke < 1 || $anak_ke > 60)) {
+        $errors[] = 'Urutan "anak ke-" harus antara 1 dan 60';
     }
     if ($tahun_lahir !== null && $tahun_wafat !== null && $tahun_wafat < $tahun_lahir) {
         $errors[] = 'Tahun wafat tidak boleh sebelum tahun lahir';
     }
 
-    if ($id_ayah !== null) {
-        $chk = $pdo->prepare('SELECT jenis_kelamin FROM orang WHERE id = ?');
-        $chk->execute([$id_ayah]);
-        $g = $chk->fetchColumn();
-        if ($g === false) {
-            $errors[] = 'Data ayah yang dipilih tidak ditemukan';
-        } elseif ($g !== 'L') {
-            $errors[] = 'Ayah yang dipilih harus berjenis kelamin Laki-laki';
+    // Orang tua: jenis kelamin sesuai, bukan diri sendiri / keturunan sendiri, usia masuk akal
+    $keturunan = $id > 0 ? descendantIds($people, $id) : [];
+    $parents = [
+        ['Ayah', $id_ayah, 'L', 'laki-laki'],
+        ['Ibu',  $id_ibu,  'P', 'perempuan'],
+    ];
+    foreach ($parents as $pp) {
+        $label = $pp[0];
+        $pid   = $pp[1];
+        if ($pid === null) {
+            continue;
+        }
+        if (!isset($people[$pid])) {
+            $errors[] = "Data $label yang dipilih tidak ditemukan";
+            continue;
+        }
+        if ($id > 0 && $pid === $id) {
+            $errors[] = "Seseorang tidak boleh menjadi $label dari dirinya sendiri";
+            continue;
+        }
+        if ($id > 0 && in_array($pid, $keturunan, true)) {
+            $errors[] = $label . ' yang dipilih (' . $people[$pid]['nama_lengkap'] . ') adalah keturunan orang ini sendiri';
+            continue;
+        }
+        if ($people[$pid]['jenis_kelamin'] !== $pp[2]) {
+            $errors[] = "$label yang dipilih harus berjenis kelamin " . $pp[3];
+        }
+        $lahirOrtu = $people[$pid]['tahun_lahir'];
+        if ($tahun_lahir !== null && $lahirOrtu !== null && (int) $lahirOrtu >= $tahun_lahir) {
+            $errors[] = "Tahun lahir $label (" . (int) $lahirOrtu . ') harus lebih awal dari tahun lahir anaknya';
         }
     }
-    if ($id_ibu !== null) {
-        $chk = $pdo->prepare('SELECT jenis_kelamin FROM orang WHERE id = ?');
-        $chk->execute([$id_ibu]);
-        $g = $chk->fetchColumn();
-        if ($g === false) {
-            $errors[] = 'Data ibu yang dipilih tidak ditemukan';
-        } elseif ($g !== 'P') {
-            $errors[] = 'Ibu yang dipilih harus berjenis kelamin Perempuan';
+
+    // Saat mengedit: perubahan jenis kelamin / tahun lahir tidak boleh merusak relasi yang sudah ada
+    if ($id > 0 && empty($errors)) {
+        $lama = $people[$id];
+
+        if ($lama['jenis_kelamin'] !== $jenis_kelamin) {
+            $stmt = $pdo->prepare('SELECT COUNT(*) FROM orang WHERE id_ayah = ?');
+            $stmt->execute([$id]);
+            $jadiAyah = (int) $stmt->fetchColumn() > 0;
+            $stmt = $pdo->prepare('SELECT COUNT(*) FROM orang WHERE id_ibu = ?');
+            $stmt->execute([$id]);
+            $jadiIbu = (int) $stmt->fetchColumn() > 0;
+            $stmt = $pdo->prepare('SELECT COUNT(*) FROM pernikahan WHERE id_suami = ? OR id_istri = ?');
+            $stmt->execute([$id, $id]);
+            $menikah = (int) $stmt->fetchColumn() > 0;
+
+            if ($jadiAyah || $jadiIbu || $menikah) {
+                $errors[] = 'Jenis kelamin tidak dapat diubah karena orang ini sudah tercatat sebagai orang tua atau pasangan. '
+                          . 'Ubah atau hapus relasi tersebut terlebih dahulu.';
+            }
+        }
+
+        if ($tahun_lahir !== null) {
+            $stmt = $pdo->prepare('SELECT nama_lengkap, tahun_lahir FROM orang WHERE (id_ayah = ? OR id_ibu = ?) AND tahun_lahir IS NOT NULL AND tahun_lahir <= ?');
+            $stmt->execute([$id, $id, $tahun_lahir]);
+            $anakTuaan = $stmt->fetch();
+            if ($anakTuaan) {
+                $errors[] = 'Tahun lahir tidak masuk akal: anaknya, ' . $anakTuaan['nama_lengkap']
+                          . ', tercatat lahir tahun ' . (int) $anakTuaan['tahun_lahir'];
+            }
         }
     }
 
     if (!empty($errors)) {
-        jsonResponse(['success' => false, 'message' => implode('. ', $errors)], 422);
+        fail(implode('. ', $errors), 422);
     }
 
-    // ---- Upload foto (jika ada file baru) ----
-    $fotoNameBaru = null;
-    if (!empty($_FILES['foto']['name'])) {
-        $fotoNameBaru = handleFotoUpload($_FILES['foto']);
-        if ($fotoNameBaru === false) {
-            jsonResponse(['success' => false, 'message' => 'Upload foto gagal. Gunakan format JPG/PNG/WEBP, maksimal 2MB'], 422);
+    // ---- Foto (jika ada file baru) ----
+    $fotoBaru = null;
+    if (isset($_FILES['foto']) && (int) $_FILES['foto']['error'] !== UPLOAD_ERR_NO_FILE) {
+        [$fotoBaru, $fotoError] = handleFotoUpload($_FILES['foto']);
+        if ($fotoBaru === null) {
+            fail($fotoError, 422);
         }
     }
 
-    if ($id > 0) {
-        // ---- UPDATE ----
-        $stmt = $pdo->prepare('SELECT foto FROM orang WHERE id = ?');
-        $stmt->execute([$id]);
-        $old = $stmt->fetch();
-        if (!$old) {
-            jsonResponse(['success' => false, 'message' => 'Data tidak ditemukan'], 404);
-        }
+    $fotoLamaDihapus = null;
+    try {
+        if ($id > 0) {
+            $stmt = $pdo->prepare('SELECT foto FROM orang WHERE id = ?');
+            $stmt->execute([$id]);
+            $fotoLama = $stmt->fetchColumn() ?: null;
 
-        $foto = $old['foto'];
-        if ($fotoNameBaru) {
-            if ($old['foto']) {
-                @unlink(UPLOAD_DIR . $old['foto']);
+            $foto = $fotoLama;
+            if ($fotoBaru !== null) {
+                $foto            = $fotoBaru;
+                $fotoLamaDihapus = $fotoLama;
+            } elseif ($hapus_foto && $fotoLama) {
+                $foto            = null;
+                $fotoLamaDihapus = $fotoLama;
             }
-            $foto = $fotoNameBaru;
-        } elseif ($hapus_foto && $old['foto']) {
-            @unlink(UPLOAD_DIR . $old['foto']);
-            $foto = null;
-        }
 
-        $sql = 'UPDATE orang SET
+            $pdo->prepare(
+                'UPDATE orang SET
                     nama_lengkap = ?, nama_panggilan = ?, tahun_lahir = ?, tahun_wafat = ?, masih_hidup = ?,
                     gelar_depan = ?, gelar_belakang = ?, alamat = ?, id_ayah = ?, id_ibu = ?,
                     foto = ?, catatan = ?, anak_ke = ?, jenis_kelamin = ?
-                WHERE id = ?';
-        $pdo->prepare($sql)->execute([
-            $nama_lengkap, $nama_panggilan ?: null, $tahun_lahir, $tahun_wafat, $masih_hidup,
-            $gelar_depan ?: null, $gelar_belakang ?: null, $alamat ?: null, $id_ayah, $id_ibu,
-            $foto, $catatan ?: null, $anak_ke, $jenis_kelamin, $id,
-        ]);
-
-        jsonResponse(['success' => true, 'message' => 'Data berhasil diperbarui', 'id' => $id]);
-    } else {
-        // ---- INSERT ----
-        $sql = 'INSERT INTO orang
+                 WHERE id = ?'
+            )->execute([
+                $nama_lengkap, $nama_panggilan ?: null, $tahun_lahir, $tahun_wafat, $masih_hidup,
+                $gelar_depan ?: null, $gelar_belakang ?: null, $alamat ?: null, $id_ayah, $id_ibu,
+                $foto, $catatan ?: null, $anak_ke, $jenis_kelamin, $id,
+            ]);
+            $savedId = $id;
+            $message = 'Data berhasil diperbarui';
+        } else {
+            $pdo->prepare(
+                'INSERT INTO orang
                     (nama_lengkap, nama_panggilan, tahun_lahir, tahun_wafat, masih_hidup,
                      gelar_depan, gelar_belakang, alamat, id_ayah, id_ibu, foto, catatan, anak_ke, jenis_kelamin)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)';
-        $pdo->prepare($sql)->execute([
-            $nama_lengkap, $nama_panggilan ?: null, $tahun_lahir, $tahun_wafat, $masih_hidup,
-            $gelar_depan ?: null, $gelar_belakang ?: null, $alamat ?: null, $id_ayah, $id_ibu,
-            $fotoNameBaru, $catatan ?: null, $anak_ke, $jenis_kelamin,
-        ]);
-
-        jsonResponse(['success' => true, 'message' => 'Data berhasil ditambahkan', 'id' => (int) $pdo->lastInsertId()]);
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+            )->execute([
+                $nama_lengkap, $nama_panggilan ?: null, $tahun_lahir, $tahun_wafat, $masih_hidup,
+                $gelar_depan ?: null, $gelar_belakang ?: null, $alamat ?: null, $id_ayah, $id_ibu,
+                $fotoBaru, $catatan ?: null, $anak_ke, $jenis_kelamin,
+            ]);
+            $savedId = (int) $pdo->lastInsertId();
+            $message = 'Data berhasil ditambahkan';
+        }
+    } catch (Throwable $e) {
+        safeUnlink($fotoBaru); // jangan tinggalkan file yatim jika database gagal
+        throw $e;
     }
+
+    safeUnlink($fotoLamaDihapus);
+
+    jsonResponse(['success' => true, 'message' => $message, 'id' => $savedId]);
 }
 
-/** Validasi & pindahkan file foto yang diupload. Return nama file baru atau false jika gagal. */
-function handleFotoUpload(array $file)
+/**
+ * Validasi & simpan foto. Mengembalikan [namaFileBaru, null] atau [null, pesanError].
+ */
+function handleFotoUpload(array $file): array
 {
-    $allowedMime = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
-    $maxSize = 2 * 1024 * 1024; // 2MB
-
-    if ($file['error'] !== UPLOAD_ERR_OK) {
-        return false;
+    $err = (int) $file['error'];
+    if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE) {
+        return [null, 'Ukuran foto melebihi batas yang diizinkan server (maksimal 2 MB)'];
     }
-    if ($file['size'] > $maxSize) {
-        return false;
+    if ($err !== UPLOAD_ERR_OK) {
+        return [null, 'Upload foto gagal. Silakan coba lagi'];
     }
-
-    $finfo = finfo_open(FILEINFO_MIME_TYPE);
-    $mime = finfo_file($finfo, $file['tmp_name']);
-    finfo_close($finfo);
-
-    if (!isset($allowedMime[$mime])) {
-        return false;
+    if ((int) $file['size'] > MAX_UPLOAD_BYTES) {
+        return [null, 'Ukuran foto maksimal 2 MB'];
     }
 
-    $newName = 'foto_' . uniqid('', true) . '.' . $allowedMime[$mime];
-    if (!move_uploaded_file($file['tmp_name'], UPLOAD_DIR . $newName)) {
-        return false;
+    $allowed = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+    $mime    = '';
+    if (function_exists('finfo_open')) {
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        $mime  = (string) finfo_file($finfo, $file['tmp_name']);
+        finfo_close($finfo);
+    } else {
+        $info = @getimagesize($file['tmp_name']);
+        $mime = $info ? (string) $info['mime'] : '';
+    }
+    if (!isset($allowed[$mime]) || @getimagesize($file['tmp_name']) === false) {
+        return [null, 'Format foto harus JPG, PNG, atau WEBP'];
     }
 
-    return $newName;
+    if (!is_dir(UPLOAD_DIR)) {
+        @mkdir(UPLOAD_DIR, 0755, true);
+    }
+    $nama = 'foto_' . bin2hex(random_bytes(8)) . '.' . $allowed[$mime];
+    if (!is_writable(UPLOAD_DIR) || !move_uploaded_file($file['tmp_name'], UPLOAD_DIR . $nama)) {
+        return [null, 'Folder "uploads" tidak dapat ditulis oleh server. Periksa hak akses folder tersebut'];
+    }
+    return [$nama, null];
 }
 
-/** Hapus data orang, dengan pengecekan relasi agar data tidak menjadi yatim/rusak */
-function deleteOrang(PDO $pdo): void
+/**
+ * Hapus orang. Relasi dibersihkan secara eksplisit (anak dilepas dari orang tua,
+ * pernikahan terkait dihapus) agar tidak bergantung pada pengaturan foreign key.
+ */
+function deleteOrang(): void
 {
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-        jsonResponse(['success' => false, 'message' => 'Method tidak diizinkan'], 405);
-    }
-
-    $id = (int) ($_POST['id'] ?? 0);
-
-    $stmt = $pdo->prepare('SELECT COUNT(*) FROM orang WHERE id_ayah = ? OR id_ibu = ?');
-    $stmt->execute([$id, $id]);
-    if ((int) $stmt->fetchColumn() > 0) {
-        jsonResponse(['success' => false, 'message' => 'Tidak dapat menghapus: orang ini masih tercatat sebagai ayah/ibu pada data lain. Ubah data anak tersebut terlebih dahulu.'], 409);
-    }
-
-    $stmt = $pdo->prepare('SELECT COUNT(*) FROM pernikahan WHERE id_suami = ? OR id_istri = ?');
-    $stmt->execute([$id, $id]);
-    if ((int) $stmt->fetchColumn() > 0) {
-        jsonResponse(['success' => false, 'message' => 'Tidak dapat menghapus: orang ini masih tercatat dalam data pernikahan. Hapus data pernikahan tersebut terlebih dahulu.'], 409);
-    }
+    $pdo = db();
+    $id  = (int) ($_POST['id'] ?? 0);
 
     $stmt = $pdo->prepare('SELECT foto FROM orang WHERE id = ?');
     $stmt->execute([$id]);
     $row = $stmt->fetch();
     if (!$row) {
-        jsonResponse(['success' => false, 'message' => 'Data tidak ditemukan'], 404);
+        fail('Data tidak ditemukan', 404);
     }
 
-    $pdo->prepare('DELETE FROM orang WHERE id = ?')->execute([$id]);
-    if ($row['foto']) {
-        @unlink(UPLOAD_DIR . $row['foto']);
+    $pdo->beginTransaction();
+    try {
+        $s1 = $pdo->prepare('UPDATE orang SET id_ayah = NULL WHERE id_ayah = ?');
+        $s1->execute([$id]);
+        $s2 = $pdo->prepare('UPDATE orang SET id_ibu = NULL WHERE id_ibu = ?');
+        $s2->execute([$id]);
+        $s3 = $pdo->prepare('DELETE FROM pernikahan WHERE id_suami = ? OR id_istri = ?');
+        $s3->execute([$id, $id]);
+        $s4 = $pdo->prepare('DELETE FROM orang WHERE id = ?');
+        $s4->execute([$id]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
     }
 
+    safeUnlink($row['foto'] ?: null);
     jsonResponse(['success' => true, 'message' => 'Data berhasil dihapus']);
 }

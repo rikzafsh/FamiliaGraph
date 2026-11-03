@@ -1,72 +1,80 @@
-# Sistem Silsilah Keluarga
+# 🌳 FamiliaGraph
 
-Aplikasi CRUD data keluarga + bagan silsilah interaktif.
-Stack: **HTML, PHP native (PDO), JavaScript vanilla, CSS** — tanpa framework, tanpa dependency eksternal.
+Aplikasi web silsilah keluarga: kelola anggota & pernikahan, lihat bagan keluarga interaktif,
+dan cek hubungan kekerabatan (sepupu, paman, ipar, kakek buyut, dst.).
 
-## Struktur Folder
+**Stack:** PHP ≥ 7.4 (PDO) · MySQL/MariaDB · JavaScript vanilla · CSS — tanpa framework & tanpa library eksternal.
+
+## Pasang dalam 3 langkah
+
+1. **Salin** folder ini ke `htdocs` (XAMPP) / `www` (Laragon) / document root server Anda.
+2. **Cek `config.php`** — yang paling sering perlu diubah: `DB_PORT` (bawaan di sini **3307**; XAMPP/Laragon umumnya **3306**), `DB_USER`, `DB_PASS`.
+   Lebih aman: buat `config.local.php` berisi `<?php define('DB_PORT', 3306);` dst. (file ini menimpa nilai bawaan dan tidak ikut ter-update).
+3. **Buka** `http://localhost/familiagraph/` — Anda otomatis diarahkan ke halaman pemasangan yang akan:
+   memeriksa sistem → membuat database & tabel → membuat akun admin → (opsional) mengisi contoh keluarga 4 generasi.
+
+> Sudah punya database lama (`silsilah_keluarga`)? Aman. Pemasangan hanya **menambah** tabel `pengguna`; data `orang` & `pernikahan` Anda tidak disentuh.
+
+## Yang baru dibanding versi awal
+
+**Ramah pengguna**
+- Beranda dengan statistik, daftar "perlu dilengkapi", dan panduan awal untuk database kosong.
+- Bagan: **zoom, geser (tarik / pinch), cari nama lalu otomatis menyorot, ringkas/buka cabang, mode Keturunan ↑ Leluhur, cetak**.
+- **Cek hubungan** dua orang dengan istilah bahasa Indonesia (kakak/adik, paman/bibi, sepupu, mertua, ipar, menantu, ayah/ibu tiri, …).
+- Dari kartu detail: **+ Anak** / **+ Pasangan** (form langsung terisi), lompat ke bagan, cek hubungan.
+- Saran otomatis "anak ke-N", pratinjau foto, validasi langsung, konfirmasi hapus yang menjelaskan dampaknya.
+- Daftar anggota: cari, filter (hidup/wafat, L/P), urutkan; menjadi kartu di HP. Menu bawah ala aplikasi seluler.
+- Mode terang/gelap, keyboard & pembaca layar didukung, URL tiap halaman bisa dibagikan (`#/silsilah?root=5`).
+- Ekspor cadangan **JSON** dan daftar anggota **CSV** (dibuka di Excel).
+
+**Lebih andal & aman**
+- Login admin. Pengunjung hanya bisa **melihat** (alamat & catatan disembunyikan; atur di `config.php`). Proteksi CSRF, sesi aman, pembatasan percobaan login.
+- Validasi konsistensi silsilah: tidak boleh jadi orang tua dari leluhur sendiri (siklus), orang tua harus lahir lebih awal, jenis kelamin
+  tidak bisa diubah bila merusak relasi, pernikahan orang tua–anak ditolak.
+- Menghapus orang kini membersihkan relasinya (anak dilepas, pernikahan dihapus) alih-alih diblokir.
+
+**Bug yang diperbaiki**
+| Masalah di versi awal | Akibat | Perbaikan |
+|---|---|---|
+| Parameter `:q` dipakai dua kali dengan `EMULATE_PREPARES=false` | Pencarian error (HY093) di MySQL | Pencarian dilakukan di browser |
+| Anak yang hanya tercatat punya ibu, sementara ibu tampil sebagai kartu pasangan | Anak **hilang** dari bagan | Algoritma bagan ditulis ulang & diuji |
+| Pasangan yang sama-sama punya orang tua | Keluarga tampil ganda / anak hilang di salah satu | Pernikahan ditampilkan di satu keluarga + penanda ⚭ |
+| Nama berisi tanda kutip dimasukkan ke atribut `onclick` | Tombol Hapus rusak & celah XSS | Delegasi event, tanpa `onclick` inline |
+| Port 3307 tertanam di kode | Gagal konek di server lain | Konstanta `DB_PORT` |
+| Tanpa login | Siapa pun bisa mengubah/menghapus data | Login + CSRF |
+
+## Struktur
 
 ```
-silsilah-app/
-├── config.php              # Konfigurasi koneksi database
-├── index.php                # Halaman utama (SPA sederhana: 3 tab)
-├── sql/schema.sql            # Skema database (import ini duluan)
-├── api/
-│   ├── orang.php             # CRUD data orang + upload foto
-│   ├── pernikahan.php        # CRUD data pernikahan
-│   └── tree.php               # Membentuk struktur JSON untuk bagan silsilah
-├── includes/
-│   └── response.php          # Helper response JSON
-├── assets/
-│   ├── css/style.css
-│   └── js/app.js
-└── uploads/                   # Foto yang diupload disimpan di sini
+index.php          halaman aplikasi (otomatis ke install.php jika belum terpasang)
+install.php        wizard pemasangan (terkunci setelah ada admin)
+config.php         pengaturan (timpa lewat config.local.php)
+api/               auth · graph · orang · pernikahan · export · seed  (semua JSON)
+includes/          bootstrap (DB, sesi, CSRF) · schema · seed · response
+assets/js/graph.js logika silsilah murni (bagan, hubungan, statistik) — diuji
+assets/js/app.js   antarmuka
+assets/css/        style.css (terang/gelap, responsif, cetak)
+sql/schema.sql     skema manual (opsional)
+tests/             tes logika:  node tests/graph.test.js
+tools/             reset_password.php (CLI)
+uploads/           foto anggota (harus dapat ditulis server)
 ```
 
-## Instalasi
+## Pengaturan penting (`config.php`)
 
-1. **Siapkan server**: XAMPP/Laragon/MAMP (PHP ≥ 7.4, MySQL/MariaDB) atau server PHP apa pun.
-2. **Buat database**: import `sql/schema.sql` melalui phpMyAdmin atau CLI:
-   ```bash
-   mysql -u root -p < sql/schema.sql
-   ```
-   Ini otomatis membuat database `silsilah_keluarga` beserta tabel `orang` dan `pernikahan`.
-3. **Atur koneksi**: buka `config.php`, sesuaikan `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASS` jika berbeda dari default.
-4. **Letakkan folder** `silsilah-app` ke dalam `htdocs` (XAMPP) atau document root server Anda.
-5. **Pastikan folder `uploads/` dapat ditulis** oleh web server (permission 755/775).
-6. Buka di browser: `http://localhost/silsilah-app/`
+| Konstanta | Fungsi |
+|---|---|
+| `PUBLIC_READ` | `true`: pengunjung boleh melihat · `false`: wajib login untuk melihat |
+| `HIDE_PRIVATE_FOR_VISITORS` | sembunyikan alamat & catatan dari yang belum login |
+| `DEBUG` | `true` menampilkan detail error teknis (hanya untuk pengembangan) |
 
-## Fitur
+## Pemecahan masalah
 
-### Data Orang
-- Tambah / edit / hapus data orang lengkap dengan validasi.
-- Upload foto (JPG/PNG/WEBP, maks 2MB), preview & opsi hapus foto.
-- Pilih ayah (harus laki-laki) dan ibu (harus perempuan) dari data yang sudah ada — mencegah memilih diri sendiri.
-- Checkbox "masih hidup" otomatis menyembunyikan/menampilkan field tahun wafat.
-- Pencarian nama secara real-time.
-- Penghapusan diblokir jika data masih direferensikan sebagai ayah/ibu/pasangan pada data lain (menjaga integritas silsilah).
+- **"Koneksi database gagal" / halaman pemasangan gagal** → pastikan MySQL menyala, lalu cocokkan `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`. Port 3306 vs 3307 adalah penyebab paling umum.
+- **Foto gagal diunggah** → beri izin tulis pada folder `uploads/`; periksa `upload_max_filesize` di php.ini (≥ 2M).
+- **Lupa kata sandi** → `php tools/reset_password.php admin KataSandiBaru123`
+- **Mengganti server / pindah komputer** → unduh cadangan JSON dari Beranda; salin juga folder `uploads/`.
 
-### Data Pernikahan
-- Hubungkan dua orang (suami harus laki-laki, istri harus perempuan) dengan tahun menikah opsional.
-- Validasi mencegah duplikasi pasangan yang sama.
-
-### Bagan Silsilah
-- Dibangun otomatis dari relasi `id_ayah` / `id_ibu` (untuk anak) dan tabel `pernikahan` (untuk pasangan).
-- Pilih titik awal (root) tertentu dari dropdown, atau biarkan kosong untuk menampilkan seluruh "hutan" keturunan mulai dari leluhur teratas (orang tanpa data ayah & ibu).
-- Ditampilkan sebagai bagan pohon (org-chart) dengan garis penghubung CSS murni — tidak memerlukan library JS eksternal.
-- Klik kartu orang untuk melihat detail, lalu bisa langsung masuk ke form edit.
-- Anak diurutkan berdasarkan field `anak_ke`, lalu tahun lahir.
-
-## Catatan Pengembangan Lanjutan
-
-Skema dapat dikembangkan, misalnya:
-- Tambah tabel `keluarga`/`marga` jika ingin mengelompokkan beberapa silsilah besar.
-- Tambah field `agama`, `pekerjaan`, `tempat_lahir`, dll pada tabel `orang`.
-- Tambah level akses/login admin (saat ini API terbuka tanpa autentikasi — **tambahkan session/login sebelum digunakan secara publik/produksi**).
-- Ekspor bagan ke gambar (misalnya dengan library `html2canvas` di sisi klien) atau ke PDF.
-
-## Keamanan
-
-Versi ini fokus pada fungsionalitas CRUD dan bagan silsilah sesuai permintaan awal. Sebelum dipakai di lingkungan publik/produksi, sebaiknya tambahkan:
-- Autentikasi/login untuk membatasi siapa yang bisa mengubah data.
-- CSRF token pada form.
-- Rate limiting pada endpoint API.
+## Batasan saat ini
+- Satu peran (admin). Belum ada multi-pengguna dengan hak berbeda atau impor dari JSON/GEDCOM.
+- Hubungan kekerabatan mencakup sedarah, pasangan, dan ipar/mertua/menantu; relasi berlapis (mis. ipar dari ipar) dinyatakan "belum ditemukan".

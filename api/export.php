@@ -1,0 +1,68 @@
+<?php
+/**
+ * export.php — Unduh cadangan data.
+ *   ?format=json  (bawaan)  : seluruh data orang + pernikahan
+ *   ?format=csv             : daftar anggota keluarga (bisa dibuka di Excel)
+ * Mengikuti aturan privasi: pengunjung yang belum login tidak mendapat alamat/catatan.
+ */
+require_once __DIR__ . '/../includes/bootstrap.php';
+apiBoot();
+requireRead();
+
+$pdo    = db();
+$format = $_GET['format'] ?? 'json';
+$stamp  = date('Ymd-His');
+
+$orang = [];
+foreach ($pdo->query('SELECT * FROM orang ORDER BY id ASC') as $row) {
+    $orang[] = applyPrivacy(normalizeOrang($row));
+}
+
+if ($format === 'csv') {
+    $names = [];
+    foreach ($orang as $o) {
+        $names[$o['id']] = $o['nama_lengkap'];
+    }
+
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="familiagraph-anggota-' . $stamp . '.csv"');
+    header('Cache-Control: no-store');
+
+    $out = fopen('php://output', 'w');
+    fwrite($out, "\xEF\xBB\xBF"); // BOM agar Excel membaca UTF-8 dengan benar
+    fputcsv($out, ['ID', 'Nama Lengkap', 'Nama Panggilan', 'Jenis Kelamin', 'Tahun Lahir', 'Status', 'Tahun Wafat',
+                   'Ayah', 'Ibu', 'Anak ke', 'Alamat', 'Catatan']);
+    foreach ($orang as $o) {
+        fputcsv($out, [
+            $o['id'],
+            trim(($o['gelar_depan'] ? $o['gelar_depan'] . ' ' : '') . $o['nama_lengkap'] . ($o['gelar_belakang'] ? ', ' . $o['gelar_belakang'] : '')),
+            $o['nama_panggilan'],
+            $o['jenis_kelamin'] === 'L' ? 'Laki-laki' : 'Perempuan',
+            $o['tahun_lahir'],
+            $o['masih_hidup'] ? 'Hidup' : 'Wafat',
+            $o['tahun_wafat'],
+            $o['id_ayah'] ? ($names[$o['id_ayah']] ?? '') : '',
+            $o['id_ibu'] ? ($names[$o['id_ibu']] ?? '') : '',
+            $o['anak_ke'],
+            $o['alamat'],
+            $o['catatan'],
+        ]);
+    }
+    fclose($out);
+    exit;
+}
+
+$pernikahan = [];
+foreach ($pdo->query('SELECT * FROM pernikahan ORDER BY id ASC') as $row) {
+    $pernikahan[] = normalizePernikahan($row);
+}
+
+header('Content-Type: application/json; charset=utf-8');
+header('Content-Disposition: attachment; filename="familiagraph-cadangan-' . $stamp . '.json"');
+header('Cache-Control: no-store');
+echo json_encode([
+    'aplikasi'    => APP_NAME,
+    'diekspor_pada' => date('c'),
+    'orang'       => $orang,
+    'pernikahan'  => $pernikahan,
+], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);

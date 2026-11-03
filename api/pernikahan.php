@@ -1,116 +1,104 @@
 <?php
-require_once __DIR__ . '/../config.php';
-require_once __DIR__ . '/../includes/response.php';
+require_once __DIR__ . '/../includes/bootstrap.php';
+apiBoot();
 
-$action = $_REQUEST['action'] ?? 'list';
+$action = $_GET['action'] ?? '';
 
 switch ($action) {
-    case 'list':
-        listPernikahan($pdo);
-        break;
-    case 'get':
-        getPernikahan($pdo);
-        break;
     case 'save':
-        savePernikahan($pdo);
+        requireWrite();
+        savePernikahan();
         break;
     case 'delete':
-        deletePernikahan($pdo);
+        requireWrite();
+        deletePernikahan();
         break;
     default:
-        jsonResponse(['success' => false, 'message' => 'Aksi tidak dikenal'], 400);
+        fail('Aksi tidak dikenal', 400);
 }
 
-function listPernikahan(PDO $pdo): void
+function savePernikahan(): void
 {
-    $sql = 'SELECT p.*, s.nama_lengkap AS nama_suami, i.nama_lengkap AS nama_istri
-            FROM pernikahan p
-            JOIN orang s ON p.id_suami = s.id
-            JOIN orang i ON p.id_istri = i.id
-            ORDER BY p.tahun_menikah ASC, s.nama_lengkap ASC';
+    $pdo = db();
 
-    jsonResponse(['success' => true, 'data' => $pdo->query($sql)->fetchAll()]);
-}
+    $id        = (int) ($_POST['id'] ?? 0);
+    $idSuami   = (int) ($_POST['id_suami'] ?? 0);
+    $idIstri   = (int) ($_POST['id_istri'] ?? 0);
+    $catatan   = trim((string) ($_POST['catatan'] ?? ''));
+    $tahunRaw  = isset($_POST['tahun_menikah']) ? trim((string) $_POST['tahun_menikah']) : '';
+    $tahun     = $tahunRaw === '' ? null : (int) $tahunRaw;
 
-function getPernikahan(PDO $pdo): void
-{
-    $id = (int) ($_GET['id'] ?? 0);
-    $stmt = $pdo->prepare('SELECT * FROM pernikahan WHERE id = ?');
-    $stmt->execute([$id]);
-    $row = $stmt->fetch();
-
-    if (!$row) {
-        jsonResponse(['success' => false, 'message' => 'Data tidak ditemukan'], 404);
+    if (!$idSuami || !$idIstri) {
+        fail('Suami dan istri wajib dipilih');
+    }
+    if ($idSuami === $idIstri) {
+        fail('Suami dan istri tidak boleh orang yang sama');
+    }
+    if ($tahun !== null && ($tahun < 1000 || $tahun > 2100)) {
+        fail('Tahun menikah harus antara 1000 dan 2100');
     }
 
-    jsonResponse(['success' => true, 'data' => $row]);
-}
-
-function savePernikahan(PDO $pdo): void
-{
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-        jsonResponse(['success' => false, 'message' => 'Method tidak diizinkan'], 405);
-    }
-
-    $id            = (int) ($_POST['id'] ?? 0);
-    $id_suami      = (int) ($_POST['id_suami'] ?? 0);
-    $id_istri      = (int) ($_POST['id_istri'] ?? 0);
-    $tahun_menikah = ($_POST['tahun_menikah'] ?? '') !== '' ? (int) $_POST['tahun_menikah'] : null;
-    $catatan       = trim($_POST['catatan'] ?? '');
-
-    if (!$id_suami || !$id_istri) {
-        jsonResponse(['success' => false, 'message' => 'Suami dan istri wajib dipilih'], 422);
-    }
-    if ($id_suami === $id_istri) {
-        jsonResponse(['success' => false, 'message' => 'Suami dan istri tidak boleh orang yang sama'], 422);
-    }
-
-    $stmt = $pdo->prepare('SELECT id, jenis_kelamin FROM orang WHERE id IN (?, ?)');
-    $stmt->execute([$id_suami, $id_istri]);
+    $stmt = $pdo->prepare('SELECT id, nama_lengkap, jenis_kelamin, tahun_lahir, id_ayah, id_ibu FROM orang WHERE id IN (?, ?)');
+    $stmt->execute([$idSuami, $idIstri]);
     $map = [];
     foreach ($stmt->fetchAll() as $r) {
-        $map[$r['id']] = $r['jenis_kelamin'];
+        $map[(int) $r['id']] = $r;
     }
 
-    if (($map[$id_suami] ?? null) !== 'L') {
-        jsonResponse(['success' => false, 'message' => 'Data yang dipilih sebagai suami harus berjenis kelamin Laki-laki'], 422);
+    if (!isset($map[$idSuami]) || $map[$idSuami]['jenis_kelamin'] !== 'L') {
+        fail('Orang yang dipilih sebagai suami harus berjenis kelamin laki-laki');
     }
-    if (($map[$id_istri] ?? null) !== 'P') {
-        jsonResponse(['success' => false, 'message' => 'Data yang dipilih sebagai istri harus berjenis kelamin Perempuan'], 422);
+    if (!isset($map[$idIstri]) || $map[$idIstri]['jenis_kelamin'] !== 'P') {
+        fail('Orang yang dipilih sebagai istri harus berjenis kelamin perempuan');
     }
 
-    // cek duplikasi pasangan (kecuali diri sendiri saat edit)
-    $dupSql = 'SELECT id FROM pernikahan WHERE id_suami = ? AND id_istri = ? AND id != ?';
-    $dupStmt = $pdo->prepare($dupSql);
-    $dupStmt->execute([$id_suami, $id_istri, $id]);
-    if ($dupStmt->fetch()) {
-        jsonResponse(['success' => false, 'message' => 'Data pernikahan pasangan ini sudah tercatat sebelumnya'], 409);
+    $suami = $map[$idSuami];
+    $istri = $map[$idIstri];
+
+    // Hubungan orang tua-anak tidak boleh dicatat sebagai pernikahan
+    if ((int) $istri['id_ayah'] === $idSuami || (int) $suami['id_ibu'] === $idIstri) {
+        fail('Pernikahan tidak dapat dicatat antara orang tua dan anaknya');
+    }
+
+    // Tahun menikah tidak boleh sebelum salah satu pasangan lahir
+    foreach ([$suami, $istri] as $p) {
+        if ($tahun !== null && $p['tahun_lahir'] !== null && $tahun < (int) $p['tahun_lahir']) {
+            fail('Tahun menikah tidak boleh sebelum tahun lahir ' . $p['nama_lengkap'] . ' (' . (int) $p['tahun_lahir'] . ')');
+        }
+    }
+
+    // Cegah duplikasi pasangan yang sama
+    $dup = $pdo->prepare('SELECT id FROM pernikahan WHERE id_suami = ? AND id_istri = ? AND id <> ?');
+    $dup->execute([$idSuami, $idIstri, $id]);
+    if ($dup->fetch()) {
+        fail('Pernikahan pasangan ini sudah tercatat sebelumnya', 409);
     }
 
     if ($id > 0) {
-        $pdo->prepare('UPDATE pernikahan SET id_suami=?, id_istri=?, tahun_menikah=?, catatan=? WHERE id=?')
-            ->execute([$id_suami, $id_istri, $tahun_menikah, $catatan ?: null, $id]);
-
-        jsonResponse(['success' => true, 'message' => 'Data pernikahan berhasil diperbarui']);
-    } else {
-        $pdo->prepare('INSERT INTO pernikahan (id_suami, id_istri, tahun_menikah, catatan) VALUES (?,?,?,?)')
-            ->execute([$id_suami, $id_istri, $tahun_menikah, $catatan ?: null]);
-
-        jsonResponse(['success' => true, 'message' => 'Data pernikahan berhasil ditambahkan', 'id' => (int) $pdo->lastInsertId()]);
+        $cek = $pdo->prepare('SELECT id FROM pernikahan WHERE id = ?');
+        $cek->execute([$id]);
+        if (!$cek->fetch()) {
+            fail('Data pernikahan tidak ditemukan', 404);
+        }
+        $pdo->prepare('UPDATE pernikahan SET id_suami = ?, id_istri = ?, tahun_menikah = ?, catatan = ? WHERE id = ?')
+            ->execute([$idSuami, $idIstri, $tahun, $catatan ?: null, $id]);
+        jsonResponse(['success' => true, 'message' => 'Data pernikahan berhasil diperbarui', 'id' => $id]);
     }
+
+    $pdo->prepare('INSERT INTO pernikahan (id_suami, id_istri, tahun_menikah, catatan) VALUES (?,?,?,?)')
+        ->execute([$idSuami, $idIstri, $tahun, $catatan ?: null]);
+    jsonResponse(['success' => true, 'message' => 'Data pernikahan berhasil ditambahkan', 'id' => (int) $pdo->lastInsertId()]);
 }
 
-function deletePernikahan(PDO $pdo): void
+function deletePernikahan(): void
 {
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-        jsonResponse(['success' => false, 'message' => 'Method tidak diizinkan'], 405);
-    }
+    $pdo = db();
+    $id  = (int) ($_POST['id'] ?? 0);
 
-    $id = (int) ($_POST['id'] ?? 0);
     $stmt = $pdo->prepare('SELECT id FROM pernikahan WHERE id = ?');
     $stmt->execute([$id]);
     if (!$stmt->fetch()) {
-        jsonResponse(['success' => false, 'message' => 'Data tidak ditemukan'], 404);
+        fail('Data pernikahan tidak ditemukan', 404);
     }
 
     $pdo->prepare('DELETE FROM pernikahan WHERE id = ?')->execute([$id]);
