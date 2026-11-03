@@ -122,6 +122,43 @@ test('leluhur Nadia: Hendra (Kusuma, Wahyuni) dan Dewi (Suparman, Aminah)', () =
     assert.deepStrictEqual(t.parents[0].parents.map((p) => name(p.id)), ['Kusuma Hadi', 'Sri Wahyuni']);
 });
 
+console.log('Bagan leluhur (atas -> bawah)');
+const allIn = (roots) => { const a = []; (function w(n) { a.push(n.id); n.spouses.forEach((s) => a.push(s.person.id)); n.children.forEach(w); })({ id: -1, spouses: [], children: roots }); return a.filter((v) => v !== -1); };
+test('leluhur Nadia: dua garis keluarga, leluhur tertua di akar, Nadia di bawah', () => {
+    const c = FG.buildAncestorChart(idx, 14);
+    assert.strictEqual(c.focusId, 14);
+    assert.deepStrictEqual(c.roots.map((r) => name(r.id)), ['Kusuma Hadi', 'Suparman Wijaya']);
+    const hendra = find(c.roots, 8);
+    assert.deepStrictEqual(hendra.spouses.map((s) => name(s.person.id)), ['Dewi Lestari Wijaya']);
+    assert.deepStrictEqual(hendra.children.map((x) => name(x.id)), ['Nadia Kusuma']);
+});
+test('cabang yang bukan leluhur disembunyikan (Budi, Agus, Raka tidak tampil)', () => {
+    const shown = new Set(allIn(FG.buildAncestorChart(idx, 14).roots));
+    [5, 7, 15, 12, 18].forEach((id) => assert.ok(!shown.has(id), name(id) + ' seharusnya tidak tampil'));
+    [1, 2, 3, 4, 6, 8, 14].forEach((id) => assert.ok(shown.has(id), name(id) + ' seharusnya tampil'));
+});
+test('Dewi tampil sebagai anak Suparman dengan penanda ke keluarga Hendra', () => {
+    const dewi = find(FG.buildAncestorChart(idx, 14).roots, 6);
+    assert.strictEqual(dewi.links[0].hostId, 8);
+});
+test('leluhur Andi: Suparman → Budi (+Rina) → Andi, istri Andi tidak ikut', () => {
+    const c = FG.buildAncestorChart(idx, 12);
+    assert.deepStrictEqual(c.roots.map((r) => name(r.id)), ['Suparman Wijaya']);
+    const budi = find(c.roots, 5);
+    assert.deepStrictEqual(budi.spouses.map((s) => name(s.person.id)), ['Rina Marlina']);
+    assert.deepStrictEqual(find(c.roots, 12).spouses, []);
+});
+test('leluhur Kenzo menyertakan ibunya, Citra (menantu tanpa orang tua)', () => {
+    assert.ok(allIn(FG.buildAncestorChart(idx, 18).roots).includes(17));
+});
+test('orang yang hanya menantu (Rina) tetap tampil sendiri', () => {
+    assert.deepStrictEqual(allIn(FG.buildAncestorChart(idx, 9).roots), [9]);
+});
+test('data siklus tidak membuat loop', () => {
+    const bad = FG.buildIndex([P(1, 'A', 'L', 1950, 0, 2), P(2, 'B', 'L', 1980, 0, 1)], []);
+    assert.ok(allIn(FG.buildAncestorChart(bad, 1).roots).includes(1));
+});
+
 console.log('Hubungan kekerabatan');
 const rel = (a, b) => FG.describeRelation(idx, a, b).term;
 const cases = [

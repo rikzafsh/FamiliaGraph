@@ -274,6 +274,51 @@
         return { roots, focusId: null };
     }
 
+
+    /* ---------------- Bagan leluhur (dari atas ke bawah) ---------------- */
+    /**
+     * Jalur leluhur seseorang, digambar seperti bagan keturunan: leluhur tertua di atas,
+     * turun ke generasi berikutnya sampai orang yang dipilih di bawah.
+     * Hanya cabang yang menuju orang itu (dan pasangan yang merupakan leluhurnya) yang ditampilkan.
+     */
+    function buildAncestorChart(idx, id) {
+        const rid = Number(id);
+        if (!idx.people.has(rid)) return { roots: [], focusId: null };
+
+        const A = new Set([rid]);
+        const stack = [rid];
+        while (stack.length) {
+            const p = idx.people.get(stack.pop());
+            [p.id_ayah, p.id_ibu].forEach((x) => { if (x && !A.has(x)) { A.add(x); stack.push(x); } });
+        }
+
+        function prune(node) {
+            const kids = node.children.map(prune).filter(Boolean);
+            if (!A.has(node.id) && kids.length === 0) return null;
+            node.children = kids;
+            node.spouses = node.spouses.filter((sp) => A.has(sp.person.id));
+            return node;
+        }
+        const roots = buildDescendantTree(idx, null).roots.map(prune).filter(Boolean);
+
+        const shown = new Set();
+        (function walk(list) {
+            list.forEach((n) => { shown.add(n.id); n.spouses.forEach((sp) => shown.add(sp.person.id)); walk(n.children); });
+        })(roots);
+        // penanda "menikah ke keluarga lain" hanya jika keluarga itu ikut tampil
+        (function fixLinks(list) {
+            list.forEach((n) => { n.links = n.links.filter((l) => shown.has(l.hostId)); fixLinks(n.children); });
+        })(roots);
+        // jaring pengaman: semua leluhur (dan orang yang dipilih) harus tampil
+        A.forEach((pid) => {
+            if (!shown.has(pid)) {
+                roots.push({ id: pid, person: idx.people.get(pid), spouses: [], links: [], children: [], via: null });
+                shown.add(pid);
+            }
+        });
+        return { roots, focusId: rid };
+    }
+
     /* ---------------- Pohon leluhur ---------------- */
     function buildAncestorTree(idx, id, maxDepth) {
         const limit = maxDepth || 12;
@@ -509,7 +554,7 @@
     return {
         buildIndex, displayName, ageOf, yearsLabel, personLabel,
         parentsOf, siblingsOf, getRelatives, descendantIds, suggestAnakKe,
-        buildDescendantTree, buildAncestorTree,
+        buildDescendantTree, buildAncestorTree, buildAncestorChart,
         computeStats, dataQuality, searchPeople, describeRelation, fold,
     };
 });

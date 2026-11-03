@@ -276,19 +276,14 @@ legend { font-weight: 700; font-size: .85rem; text-transform: uppercase; letter-
 .dot-L { background: var(--male); } .dot-P { background: var(--female); } .dot-dec { background: var(--muted); }
 
 .forest { display: flex; gap: 56px; align-items: flex-start; }
-.tree ul { list-style: none; margin: 0; padding: 26px 0 0; display: flex; justify-content: center; position: relative; }
-.tree.forest-item > ul, .tree.forest-item { padding-top: 0; }
-.tree li { list-style: none; position: relative; padding: 26px 8px 0; display: flex; flex-direction: column; align-items: center; }
-.tree li::before, .tree li::after { content: ""; position: absolute; top: 0; right: 50%; width: 50%; height: 26px; border-top: 2px solid var(--tree-line); }
-.tree li::after { right: auto; left: 50%; border-left: 2px solid var(--tree-line); }
-.tree li:only-child::before, .tree li:only-child::after { display: none; }
-.tree li:only-child { padding-top: 0; }
-.tree li:first-child::before, .tree li:last-child::after { border: 0 none; }
-.tree li:last-child::before { border-right: 2px solid var(--tree-line); border-radius: 0 8px 0 0; }
-.tree li:first-child::after { border-radius: 8px 0 0 0; }
-.tree ul ul::before { content: ""; position: absolute; top: 0; left: 50%; border-left: 2px solid var(--tree-line); height: 26px; }
-.tree > ul > li, .forest-item > li { padding-top: 0; }
-.tree > ul > li::before, .tree > ul > li::after { display: none; }
+.tree ul { list-style: none; margin: 0; padding: 0; display: flex; justify-content: center; align-items: flex-start; }
+.tree li { list-style: none; position: relative; padding: 0 8px; display: flex; flex-direction: column; align-items: center; }
+/* Konektor: batang dari orang tua -> garis mendatar -> turunan lurus ke kartu anak.
+   Posisi garis mendatar (--bl, --bw) dan titik turun (--a) dihitung oleh JS agar tepat ke kartu anak. */
+.tree li > ul { position: relative; padding-top: 30px; }
+.tree li > ul::before { content: ""; position: absolute; top: 0; left: 50%; margin-left: -1px; height: 15px; border-left: 2px solid var(--tree-line); }
+.tree li > ul::after { content: ""; position: absolute; top: 15px; left: var(--bl, 0px); width: var(--bw, 0px); border-top: 2px solid var(--tree-line); }
+.tree li > ul > li::before { content: ""; position: absolute; top: -15px; left: calc(50% + var(--a, 0px)); margin-left: -1px; height: 15px; border-left: 2px solid var(--tree-line); }
 .tree li.collapsed > ul { display: none; }
 
 .couple { display: flex; align-items: center; gap: 0; }
@@ -373,3 +368,11 @@ li.collapsed > .branch-toggle .chev { transform: rotate(-90deg); }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- Penanda orang yang sama + opsi foto ---------- */
+.person-card .lnk[data-action] { cursor: pointer; }
+.person-card .lnk[data-action]:hover { background: var(--brand-soft); color: var(--brand); border-color: var(--brand); }
+.person-card.echo { outline: 3px dashed var(--focus); outline-offset: 3px; }
+.tree-canvas.no-photos .person-card .avatar { display: none; }
+.tree-canvas.no-photos .person-card, .tree-canvas.no-photos .person-card.guest { min-height: 0; width: 140px; padding: 10px 8px; }
+.toolbar .check { margin: 0; }

@@ -16,7 +16,7 @@
         orang: [], nikah: [], idx: null, loaded: false,
         route: 'beranda', params: {},
         people: { q: '', status: 'all', gender: 'all', sort: 'nama', limit: 50 },
-        tree: { rootId: null, mode: 'desc', collapsed: new Set(), scale: 1, x: 0, y: 0, dirty: true, focusId: null },
+        tree: { rootId: null, mode: 'desc', collapsed: new Set(), scale: 1, x: 0, y: 0, dirty: true, focusId: null, hidePhotos: false },
     };
 
     /* ---------------- Utilitas ---------------- */
@@ -395,7 +395,7 @@
         if (o.guest) cls.push('guest');
         const years = FG.yearsLabel(p);
         const age = p.masih_hidup ? FG.ageOf(p) : null;
-        return `<button type="button" class="${cls.join(' ')}" data-action="detail" data-id="${p.id}" data-pid="${p.id}"
+        return `<button type="button" class="${cls.join(' ')}" data-action="detail" data-id="${p.id}" data-pid="${p.id}"${o.host ? ' data-host="1"' : ''}
                 aria-label="${esc(FG.displayName(p))}${years ? ', ' + esc(years) : ''}">
             ${avatar(p)}
             <span class="pname">${esc(FG.displayName(p))}</span>
@@ -407,6 +407,12 @@
 
     function countDesc(n) { return n.children.reduce((s, c) => s + 1 + countDesc(c), 0); }
 
+    // Pasangan yang juga punya orang tua tercatat tampil lagi di keluarga asalnya: beri tautan untuk melompat
+    function guestOriginLink(p) {
+        if (!p.id_ayah && !p.id_ibu) return '';
+        return `<span class="lnk" data-action="jump-person" data-id="${p.id}" title="Orang ini juga tampil sebagai anak di keluarga asalnya — klik untuk melompat">↗ keluarga asal</span>`;
+    }
+
     function descNodeHtml(node, parent, depth) {
         const host = node.person;
         let viaText = '';
@@ -417,13 +423,13 @@
         }
         const links = node.links.map((l) => {
             const hp = person(l.hostId);
-            return hp ? `<span class="lnk" title="Menikah dengan ${esc(hp.nama_lengkap)}; keluarganya ditampilkan di cabang pasangan">⚭ ${esc(hp.nama_panggilan || hp.nama_lengkap.split(' ')[0])}</span>` : '';
+            return hp ? `<span class="lnk" data-action="jump-person" data-id="${hp.id}" title="Menikah dengan ${esc(hp.nama_lengkap)} — klik untuk melompat ke keluarga pasangan">⚭ ${esc(hp.nama_panggilan || hp.nama_lengkap.split(' ')[0])} ↗</span>` : '';
         }).join('');
 
-        const hostCard = cardHtml(host, { via: viaText, links });
+        const hostCard = cardHtml(host, { host: true, via: viaText, links });
         const guests = node.spouses.map((s) => ({
             mark: `<span class="marriage-mark" title="Menikah${s.tahun_menikah ? ' tahun ' + s.tahun_menikah : ''}">⚭${s.tahun_menikah ? `<small>${s.tahun_menikah}</small>` : ''}</span>`,
-            card: cardHtml(s.person, { guest: true }),
+            card: cardHtml(s.person, { guest: true, links: guestOriginLink(s.person) }),
             gender: s.person.jenis_kelamin,
         }));
         let couple;
@@ -443,13 +449,6 @@
         </li>`;
     }
 
-    function ancNodeHtml(node, role) {
-        const label = role ? role : '';
-        const inner = cardHtml(node.person, { via: node.repeat ? (label ? label + ' · ' : '') + 'sudah tampil' : label });
-        return `<li><div class="couple">${inner}</div>${node.parents.length
-            ? `<ul>${node.parents.map((p) => ancNodeHtml(p, p.id === node.person.id_ayah ? 'ayah' : 'ibu')).join('')}</ul>` : ''}</li>`;
-    }
-
     function renderTree() {
         const canvas = $('#tree-canvas');
         T.dirty = false;
@@ -458,16 +457,41 @@
                 ${isAdmin() ? '<button class="btn btn-primary" data-action="add-person">+ Tambah anggota pertama</button>' : ''}</div>`;
             return;
         }
-        if (T.mode === 'anc' && T.rootId && person(T.rootId)) {
-            const tree = FG.buildAncestorTree(S.idx, T.rootId);
-            canvas.innerHTML = `<div class="forest"><div class="tree forest-item"><ul>${ancNodeHtml(tree, '')}</ul></div></div>`;
-            return;
-        }
-        const t = FG.buildDescendantTree(S.idx, T.rootId);
+        // Mode leluhur memakai arah yang sama (leluhur di atas, turun ke bawah) — hanya jalur menuju orang terpilih
+        const t = (T.mode === 'anc' && T.rootId && person(T.rootId))
+            ? FG.buildAncestorChart(S.idx, T.rootId)
+            : FG.buildDescendantTree(S.idx, T.rootId);
         T.focusId = t.focusId;
         canvas.innerHTML = `<div class="forest">${t.roots.map((r) =>
             `<div class="tree forest-item"><ul>${descNodeHtml(r, null, 0)}</ul></div>`).join('')}</div>`;
+        canvas.classList.toggle('no-photos', !!T.hidePhotos);
         if (T.focusId) $$(`.person-card[data-pid="${T.focusId}"]`, canvas).forEach((c) => c.classList.add('focus'));
+        layoutConnectors();
+    }
+
+    /* Hitung posisi konektor: garis turun ke anak harus tepat di tengah KARTU anak itu
+       (bukan di tengah pasangannya). Diukur dari tata letak sebenarnya. */
+    function layoutConnectors() {
+        const canvas = $('#tree-canvas');
+        if (!canvas || !canvas.offsetWidth) return;
+        $$('li', canvas).forEach((li) => {
+            const host = $(':scope > .couple > .person-card[data-host]', li);
+            if (!host || !li.offsetWidth) return;
+            const a = host.offsetLeft + host.offsetWidth / 2 - li.offsetWidth / 2;
+            li.style.setProperty('--a', a.toFixed(1) + 'px');
+        });
+        $$('li > ul', canvas).forEach((ul) => {
+            if (!ul.offsetWidth) return; // cabang sedang diringkas
+            const stem = ul.offsetWidth / 2;
+            let l = stem, r = stem;
+            Array.from(ul.children).forEach((c) => {
+                const a = parseFloat(c.style.getPropertyValue('--a')) || 0;
+                const x = c.offsetLeft + c.offsetWidth / 2 + a;
+                l = Math.min(l, x); r = Math.max(r, x);
+            });
+            ul.style.setProperty('--bl', l.toFixed(1) + 'px');
+            ul.style.setProperty('--bw', (r - l).toFixed(1) + 'px');
+        });
     }
 
     /* ---- pan & zoom ---- */
@@ -510,7 +534,7 @@
         applyTransform(false);
     }
 
-    function focusPerson(id) {
+    function focusPerson(id, preferCard) {
         const canvas = canvasEl();
         let cards = $$(`.person-card[data-pid="${id}"]`, canvas);
         if (!cards.length) return false;
@@ -524,8 +548,10 @@
         });
         $$('.person-card.focus', canvas).forEach((c) => c.classList.remove('focus'));
         cards.forEach((c) => c.classList.add('focus'));
+        layoutConnectors();
+        const target = preferCard && cards.includes(preferCard) ? preferCard : cards[0];
         const v = vp().getBoundingClientRect();
-        const r = cards[0].getBoundingClientRect();
+        const r = target.getBoundingClientRect();
         T.x += v.left + v.width / 2 - (r.left + r.width / 2);
         T.y += v.top + v.height / 2 - (r.top + r.height / 2);
         applyTransform(true);
@@ -601,6 +627,19 @@
             else if (e.key === '0') fitTree(true);
         });
 
+        // Arahkan kursor ke satu kartu -> kartu orang yang sama di keluarga lain ikut disorot
+        const canvas = canvasEl();
+        let echoOf = null;
+        const clearEcho = () => { $$('.person-card.echo', canvas).forEach((c) => c.classList.remove('echo')); echoOf = null; };
+        canvas.addEventListener('mouseover', (e) => {
+            const card = e.target.closest('.person-card');
+            if (!card || card === echoOf) return;
+            clearEcho();
+            echoOf = card;
+            $$(`.person-card[data-pid="${card.dataset.pid}"]`, canvas).forEach((c) => { if (c !== card) c.classList.add('echo'); });
+        });
+        canvas.addEventListener('mouseleave', clearEcho);
+
         // Cetak: sesuaikan skala agar muat satu halaman lebar
         let saved = null;
         window.addEventListener('beforeprint', () => {
@@ -622,6 +661,7 @@
         if (nowCollapsed) T.collapsed.add(Number(id)); else T.collapsed.delete(Number(id));
         const btn = $(':scope > .branch-toggle', li);
         if (btn) btn.setAttribute('aria-expanded', String(!nowCollapsed));
+        layoutConnectors();
     }
 
     function setAllBranches(collapse) {
@@ -635,6 +675,7 @@
             const btn = $(':scope > .branch-toggle', li);
             if (btn) btn.setAttribute('aria-expanded', String(!doCollapse));
         });
+        layoutConnectors();
     }
 
     /* ---- pencarian di bagan ---- */
@@ -1137,6 +1178,11 @@
         'tree-collapse': () => setAllBranches(true),
         'tree-print': () => window.print(),
         'toggle-branch': (d) => toggleBranch(d.id),
+        'jump-person': (d) => {
+            const li = $(`#tree-canvas li[data-node="${d.id}"]`);
+            const hostCard = li ? $(':scope > .couple > .person-card[data-host]', li) : null;
+            if (!focusPerson(Number(d.id), hostCard)) toast('Orang ini tidak tampil pada bagan saat ini', true);
+        },
         'tree-mode': (d) => {
             if (d.mode === 'anc' && !T.rootId) return;
             go('silsilah', { root: T.rootId || '', mode: d.mode });
@@ -1170,6 +1216,15 @@
             T.collapsed.clear();
             go('silsilah', { root: T.rootId || '', mode: T.mode });
             T.dirty = true; applyRoute();
+        });
+        // Opsi sembunyikan foto profil pada bagan (diingat di browser)
+        try { T.hidePhotos = localStorage.getItem('fg-hide-photos') === '1'; } catch (e) { T.hidePhotos = false; }
+        $('#tree-photos').checked = !T.hidePhotos;
+        $('#tree-photos').addEventListener('change', (e) => {
+            T.hidePhotos = !e.target.checked;
+            safeStore('fg-hide-photos', T.hidePhotos ? '1' : '0');
+            $('#tree-canvas').classList.toggle('no-photos', T.hidePhotos);
+            layoutConnectors(); // ukuran kartu berubah -> posisi garis dihitung ulang
         });
         $('#rel-a').addEventListener('change', renderRelation);
         $('#rel-b').addEventListener('change', renderRelation);

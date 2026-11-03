@@ -96,9 +96,11 @@ function asset(string $path): string
             </label>
 
             <div class="segmented" role="group" aria-label="Arah bagan">
-                <button type="button" id="mode-desc" data-action="tree-mode" data-mode="desc" aria-pressed="true">Keturunan ↓</button>
-                <button type="button" id="mode-anc" data-action="tree-mode" data-mode="anc" aria-pressed="false">Leluhur ↑</button>
+                <button type="button" id="mode-desc" data-action="tree-mode" data-mode="desc" aria-pressed="true">Keturunan</button>
+                <button type="button" id="mode-anc" data-action="tree-mode" data-mode="anc" aria-pressed="false">Leluhur</button>
             </div>
+
+            <label class="check"><input type="checkbox" id="tree-photos" checked><span>Tampilkan foto</span></label>
         </div>
 
         <div class="tree-shell">
@@ -122,7 +124,7 @@ function asset(string $path): string
                 <span><i class="dot dot-P"></i>Perempuan</span>
                 <span><i class="dot dot-dec"></i>Sudah wafat</span>
                 <span>⚭ = menikah (tahun)</span>
-                <span class="hide-mobile">Tarik untuk menggeser · Ctrl+scroll untuk zoom · Klik kartu untuk detail</span>
+                <span class="hide-mobile">Tarik untuk menggeser · Ctrl+scroll untuk zoom · Klik kartu untuk detail · Garis putus-putus oranye = orang yang sama di keluarga lain (klik ↗ untuk melompat)</span>
             </div>
         </div>
     </section>
