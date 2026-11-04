@@ -125,7 +125,9 @@
     }
 
     async function refresh() {
+        S.tree.keepView = true; // setelah menyimpan, jangan ubah posisi/zoom bagan
         try { await loadGraph(); } catch (e) { toast(e.message, true); }
+        S.tree.keepView = false;
     }
 
     /* ---------------- Router ---------------- */
@@ -193,7 +195,7 @@
         if (S.route === 'silsilah' && $('#view-silsilah').classList.contains('active')) {
             syncTreeControls();
             renderTree();
-            requestAnimationFrame(() => fitTree());
+            if (!S.tree.keepView) requestAnimationFrame(() => fitTree());
         }
     }
 
@@ -406,14 +408,18 @@
     }
 
     function countDesc(n) { return n.children.reduce((s, c) => s + 1 + countDesc(c), 0); }
+    function countAnc(n) { return n.parents.reduce((s, c) => s + 1 + countAnc(c), 0); }
 
-    // Pasangan yang juga punya orang tua tercatat tampil lagi di keluarga asalnya: beri tautan untuk melompat
+    let chartNodeIds = new Set(); // orang yang punya "kotak keluarga" sendiri pada bagan yang sedang tampil
+
+    // Pendamping yang juga punya kotak keluarga sendiri di bagan ini: beri tautan untuk melompat ke sana
     function guestOriginLink(p) {
-        if (!p.id_ayah && !p.id_ibu) return '';
-        return `<span class="lnk" data-action="jump-person" data-id="${p.id}" title="Orang ini juga tampil sebagai anak di keluarga asalnya — klik untuk melompat">↗ keluarga asal</span>`;
+        if (!chartNodeIds.has(p.id)) return '';
+        const label = p.id_ayah || p.id_ibu ? 'keluarga asal' : 'keluarga lain';
+        return `<span class="lnk" data-action="jump-person" data-id="${p.id}" title="Orang ini juga tampil di kotak keluarganya sendiri — klik untuk melompat">↗ ${label}</span>`;
     }
 
-    function descNodeHtml(node, parent, depth) {
+    function descNodeHtml(node, parent) {
         const host = node.person;
         let viaText = '';
         if (parent && node.via) {
@@ -421,12 +427,11 @@
             const vp = person(node.via);
             if (needed && vp) viaText = 'anak dari ' + (vp.nama_panggilan || vp.nama_lengkap.split(' ')[0]);
         }
-        const links = node.links.map((l) => {
-            const hp = person(l.hostId);
-            return hp ? `<span class="lnk" data-action="jump-person" data-id="${hp.id}" title="Menikah dengan ${esc(hp.nama_lengkap)} — klik untuk melompat ke keluarga pasangan">⚭ ${esc(hp.nama_panggilan || hp.nama_lengkap.split(' ')[0])} ↗</span>` : '';
-        }).join('');
+        // anak yang sudah tampil di cabang lain pada bagan ini (mis. kerabat menikah satu sama lain)
+        const skipped = node.skipped.length
+            ? `<span class="lnk" data-action="jump-person" data-id="${node.skipped[0]}" title="Anak-anak pasangan ini sudah tampil di cabang lain — klik untuk melompat">↗ ${node.skipped.length} anak di cabang lain</span>` : '';
 
-        const hostCard = cardHtml(host, { host: true, via: viaText, links });
+        const hostCard = cardHtml(host, { host: true, via: viaText, links: skipped });
         const guests = node.spouses.map((s) => ({
             mark: `<span class="marriage-mark" title="Menikah${s.tahun_menikah ? ' tahun ' + s.tahun_menikah : ''}">⚭${s.tahun_menikah ? `<small>${s.tahun_menikah}</small>` : ''}</span>`,
             card: cardHtml(s.person, { guest: true, links: guestOriginLink(s.person) }),
@@ -445,7 +450,23 @@
             <div class="couple">${couple}</div>
             ${hasKids ? `<button type="button" class="branch-toggle" data-action="toggle-branch" data-id="${node.id}" aria-expanded="${!collapsed}" aria-label="Buka/tutup ${node.children.length} anak">
                 <span class="chev">▾</span>${countDesc(node)}</button>
-            <ul>${node.children.map((c) => descNodeHtml(c, node, depth + 1)).join('')}</ul>` : ''}
+            <ul>${node.children.map((c) => descNodeHtml(c, node)).join('')}</ul>` : ''}
+        </li>`;
+    }
+
+    // Bagan leluhur: satu pohon tersambung; leluhur di atas, turun ke orang yang dipilih di bawah
+    function pedNodeHtml(node, role) {
+        const via = [role, node.repeat ? 'sudah tampil di tempat lain' : ''].filter(Boolean).join(' · ');
+        const again = node.repeat
+            ? `<span class="lnk" data-action="jump-person" data-id="${node.id}" title="Orang ini sudah tampil di jalur lain — klik untuk melompat">↗ lihat</span>` : '';
+        const has = node.parents.length > 0;
+        const collapsed = !node.repeat && T.collapsed.has(node.id);
+        const wed = node.wed ? `<span class="wed" title="Pernikahan kedua orang tua">⚭${node.wed.tahun ? ' ' + node.wed.tahun : ''}</span>` : '';
+        return `<li${node.repeat ? '' : ` data-node="${node.id}"`} class="${collapsed && has ? 'collapsed' : ''}">
+            <div class="couple">${cardHtml(node.person, { host: true, via, links: again })}</div>
+            ${has ? `<button type="button" class="branch-toggle" data-action="toggle-branch" data-id="${node.id}" aria-expanded="${!collapsed}" aria-label="Buka/tutup leluhur">
+                <span class="chev">▾</span>${countAnc(node)}</button>
+            <ul>${node.parents.map((c) => pedNodeHtml(c, c.id === node.person.id_ayah ? 'ayah' : 'ibu')).join('')}${wed}</ul>` : ''}
         </li>`;
     }
 
@@ -457,13 +478,19 @@
                 ${isAdmin() ? '<button class="btn btn-primary" data-action="add-person">+ Tambah anggota pertama</button>' : ''}</div>`;
             return;
         }
-        // Mode leluhur memakai arah yang sama (leluhur di atas, turun ke bawah) — hanya jalur menuju orang terpilih
-        const t = (T.mode === 'anc' && T.rootId && person(T.rootId))
-            ? FG.buildAncestorChart(S.idx, T.rootId)
-            : FG.buildDescendantTree(S.idx, T.rootId);
-        T.focusId = t.focusId;
-        canvas.innerHTML = `<div class="forest">${t.roots.map((r) =>
-            `<div class="tree forest-item"><ul>${descNodeHtml(r, null, 0)}</ul></div>`).join('')}</div>`;
+        if (T.mode === 'anc' && T.rootId && person(T.rootId)) {
+            // Leluhur: SATU bagan tersambung (tanpa nama ganda), leluhur di atas, turun ke orang yang dipilih
+            T.focusId = T.rootId;
+            chartNodeIds = new Set();
+            const ped = FG.buildAncestorTree(S.idx, T.rootId);
+            canvas.innerHTML = `<div class="forest"><div class="tree tree-up forest-item"><ul>${pedNodeHtml(ped, '')}</ul></div></div>`;
+        } else {
+            const t = FG.buildDescendantTree(S.idx, T.rootId);
+            T.focusId = t.focusId;
+            chartNodeIds = t.nodeIds;
+            canvas.innerHTML = `<div class="forest">${t.roots.map((r) =>
+                `<div class="tree forest-item"><ul>${descNodeHtml(r, null)}</ul></div>`).join('')}</div>`;
+        }
         canvas.classList.toggle('no-photos', !!T.hidePhotos);
         if (T.focusId) $$(`.person-card[data-pid="${T.focusId}"]`, canvas).forEach((c) => c.classList.add('focus'));
         layoutConnectors();
@@ -484,7 +511,7 @@
             if (!ul.offsetWidth) return; // cabang sedang diringkas
             const stem = ul.offsetWidth / 2;
             let l = stem, r = stem;
-            Array.from(ul.children).forEach((c) => {
+            Array.from(ul.children).filter((c) => c.tagName === 'LI').forEach((c) => {
                 const a = parseFloat(c.style.getPropertyValue('--a')) || 0;
                 const x = c.offsetLeft + c.offsetWidth / 2 + a;
                 l = Math.min(l, x); r = Math.max(r, x);
@@ -655,12 +682,15 @@
     }
 
     function toggleBranch(id) {
-        const li = $(`#tree-canvas li[data-node="${id}"]`);
-        if (!li) return;
-        const nowCollapsed = li.classList.toggle('collapsed');
+        const lis = $$(`#tree-canvas li[data-node="${id}"]`);
+        if (!lis.length) return;
+        const nowCollapsed = !lis[0].classList.contains('collapsed');
+        lis.forEach((li) => { // orang yang sama bisa tampil di beberapa pohon: ringkas/buka bersamaan
+            li.classList.toggle('collapsed', nowCollapsed);
+            const btn = $(':scope > .branch-toggle', li);
+            if (btn) btn.setAttribute('aria-expanded', String(!nowCollapsed));
+        });
         if (nowCollapsed) T.collapsed.add(Number(id)); else T.collapsed.delete(Number(id));
-        const btn = $(':scope > .branch-toggle', li);
-        if (btn) btn.setAttribute('aria-expanded', String(!nowCollapsed));
         layoutConnectors();
     }
 
@@ -1012,7 +1042,12 @@
         if (!p) return;
         const rel = FG.getRelatives(S.idx, p.id);
         const age = FG.ageOf(p);
-        const sect = (title, html) => html ? `<div class="rel-section"><h4>${title}</h4><div class="chip-list">${html}</div></div>` : '';
+        const admin = isAdmin();
+        const addBtn = (action, kind, label) => admin
+            ? `<button type="button" class="chip add" data-action="${action}" data-kind="${kind}" data-id="${p.id}">＋ ${label}</button>` : '';
+        const sect = (title, html, add) => (html || add)
+            ? `<div class="rel-section"><h4>${title}</h4><div class="chip-list">${html}${add || ''}</div></div>` : '';
+        const spouseLabel = p.jenis_kelamin === 'L' ? 'istri' : 'suami';
 
         $('#detail-title').textContent = 'Detail anggota';
         $('#detail-content').innerHTML = `
@@ -1028,19 +1063,17 @@
                 ${p.alamat ? `<dt>Alamat</dt><dd>${esc(p.alamat)}</dd>` : ''}
                 ${p.catatan ? `<dt>Catatan</dt><dd>${esc(p.catatan)}</dd>` : ''}
             </dl>
-            ${sect('Orang tua', [rel.ayah, rel.ibu].filter(Boolean).map((o) => chip(o, o.jenis_kelamin === 'L' ? 'ayah' : 'ibu')).join(''))}
-            ${sect('Pasangan', rel.pasangan.map((s) => chip(s.person, s.tahun ? '⚭ ' + s.tahun : '⚭')).join(''))}
-            ${sect('Anak', rel.anak.map((c) => chip(c, c.tahun_lahir)).join(''))}
+            ${sect('Orang tua', [rel.ayah, rel.ibu].filter(Boolean).map((o) => chip(o, o.jenis_kelamin === 'L' ? 'ayah' : 'ibu')).join(''),
+                (!rel.ayah ? addBtn('add-relative', 'ayah', 'Tambah ayah') : '') + (!rel.ibu ? addBtn('add-relative', 'ibu', 'Tambah ibu') : ''))}
+            ${sect('Pasangan', rel.pasangan.map((s) => chip(s.person, s.tahun ? '⚭ ' + s.tahun : '⚭')).join(''), addBtn('add-relative', 'pasangan', 'Tambah ' + spouseLabel))}
+            ${sect('Anak', rel.anak.map((c) => chip(c, c.tahun_lahir)).join(''), addBtn('add-child', 'anak', 'Tambah anak'))}
             ${sect('Saudara', rel.saudara.map((s) => chip(s.person, s.tiri ? 'tiri' : '')).join(''))}`;
 
-        const admin = isAdmin();
         $('#detail-actions').innerHTML = `
             ${admin ? `<button class="btn btn-ghost" data-action="delete-person" data-id="${p.id}" style="margin-right:auto">Hapus</button>` : ''}
             <button class="btn btn-light" data-action="view-in-tree" data-id="${p.id}">🌳 Lihat di bagan</button>
             <button class="btn btn-light" data-action="rel-from" data-id="${p.id}">🔗 Cek hubungan</button>
-            ${admin ? `<button class="btn btn-light" data-action="add-child" data-id="${p.id}">+ Anak</button>
-            <button class="btn btn-light" data-action="add-spouse" data-id="${p.id}">+ Pasangan</button>
-            <button class="btn btn-primary" data-action="edit-person" data-id="${p.id}">Ubah</button>` : ''}`;
+            ${admin ? `<button class="btn btn-primary" data-action="edit-person" data-id="${p.id}">Ubah</button>` : ''}`;
         if (topModal() !== 'modal-detail') openModal('modal-detail');
         $('#modal-detail .modal-box').scrollTop = 0;
     }
@@ -1087,6 +1120,188 @@
             toast(j.message);
             await refresh();
         } catch (err) { toast(err.message, true); }
+    }
+
+    /* ============================================================
+       TAMBAH KERABAT (ayah / ibu / pasangan) — boleh membuat orang baru
+       ============================================================ */
+    const R = { id: null, kind: null, tab: 'baru' };
+    const REL_LABEL = (me, kind) => (kind === 'ayah' ? 'ayah' : kind === 'ibu' ? 'ibu' : (me.jenis_kelamin === 'L' ? 'istri' : 'suami'));
+    const REL_GENDER = (me, kind) => (kind === 'ayah' ? 'L' : kind === 'ibu' ? 'P' : (me.jenis_kelamin === 'L' ? 'P' : 'L'));
+
+    function eligibleRelatives(me, kind) {
+        const desc = FG.descendantIds(S.idx, me.id);
+        const spouseIds = new Set((S.idx.spouses.get(me.id) || []).map((x) => x.id));
+        const gender = REL_GENDER(me, kind);
+        return sortedPeople().filter((q) => {
+            if (q.id === me.id || q.jenis_kelamin !== gender) return false;
+            if (kind === 'pasangan') {
+                if (spouseIds.has(q.id)) return false;
+                if (me.id_ayah === q.id || me.id_ibu === q.id || q.id_ayah === me.id || q.id_ibu === me.id) return false;
+                return true;
+            }
+            if (desc.has(q.id)) return false; // keturunan sendiri tidak boleh jadi orang tua
+            if (q.tahun_lahir != null && me.tahun_lahir != null && q.tahun_lahir >= me.tahun_lahir) return false;
+            return true;
+        });
+    }
+
+    function setRelativeTab(tab) {
+        R.tab = tab;
+        $('#rtab-baru').setAttribute('aria-pressed', String(tab === 'baru'));
+        $('#rtab-ada').setAttribute('aria-pressed', String(tab === 'ada'));
+        $('#relatif-baru').hidden = tab !== 'baru';
+        $('#relatif-ada').hidden = tab !== 'ada';
+        updateWedOption();
+        const f = tab === 'baru' ? $('#r-nama') : $('#r-existing');
+        if (f) setTimeout(() => f.focus(), 20);
+    }
+
+    // Jika orang tua lainnya sudah ada, tawarkan sekaligus mencatat pernikahan keduanya
+    function updateWedOption() {
+        const me = person(R.id);
+        const wrap = $('#r-wed-wrap');
+        if (!me || (R.kind !== 'ayah' && R.kind !== 'ibu')) { wrap.hidden = true; return; }
+        const otherId = R.kind === 'ayah' ? me.id_ibu : me.id_ayah;
+        if (!otherId) { wrap.hidden = true; return; }
+        if (R.tab === 'ada') {
+            const sel = Number($('#r-existing').value);
+            if (!sel || (S.idx.spouses.get(sel) || []).some((x) => x.id === otherId)) { wrap.hidden = true; return; }
+        }
+        $('#r-wed-label').textContent = 'Catat juga pernikahannya dengan ' + person(otherId).nama_lengkap;
+        wrap.hidden = false;
+    }
+
+    function openRelative(personId, kind) {
+        if (!isAdmin()) { openLogin(); return; }
+        const me = person(personId);
+        if (!me) return;
+        R.id = me.id; R.kind = kind; R.tab = 'baru';
+        const label = REL_LABEL(me, kind);
+        const g = REL_GENDER(me, kind) === 'L' ? 'laki-laki' : 'perempuan';
+        $('#relatif-title').textContent = 'Tambah ' + label;
+        $('#relatif-intro').innerHTML = `Menambahkan <strong>${label}</strong> untuk <strong>${esc(me.nama_lengkap)}</strong>. Jenis kelamin otomatis <strong>${g}</strong>.`;
+        $('#form-relatif').reset();
+        $('#r-wafat-wrap').hidden = true;
+        $('#r-tahun-wrap').hidden = kind !== 'pasangan';
+        const opts = eligibleRelatives(me, kind);
+        $('#r-existing').innerHTML = opts.length
+            ? `<option value="">— pilih —</option>` + opts.map((q) => `<option value="${q.id}">${esc(FG.personLabel(q))}</option>`).join('')
+            : `<option value="">(belum ada ${label} yang cocok di data)</option>`;
+        $('#rtab-ada').disabled = !opts.length;
+        showFormError('form-relatif-error', '');
+        setRelativeTab('baru');
+        openModal('modal-relatif');
+    }
+
+    function validateNewRelative(me, kind) {
+        const errs = [];
+        const nama = $('#r-nama').value.trim();
+        const lahirRaw = $('#r-lahir').value.trim();
+        const lahir = lahirRaw === '' ? null : Number(lahirRaw);
+        const wafatRaw = $('#r-hidup').checked ? '' : $('#r-wafat').value.trim();
+        const wafat = wafatRaw === '' ? null : Number(wafatRaw);
+        const tahunRaw = kind === 'pasangan' ? $('#r-tahun').value.trim() : '';
+        const tahun = tahunRaw === '' ? null : Number(tahunRaw);
+        if (!nama) errs.push('Nama lengkap wajib diisi');
+        [['lahir', lahir], ['wafat', wafat], ['menikah', tahun]].forEach(([n, y]) => {
+            if (y !== null && (!Number.isInteger(y) || y < 1000 || y > 2100)) errs.push('Tahun ' + n + ' harus antara 1000 dan 2100');
+        });
+        if (lahir !== null && wafat !== null && wafat < lahir) errs.push('Tahun wafat tidak boleh sebelum tahun lahir');
+        if ((kind === 'ayah' || kind === 'ibu') && lahir !== null && me.tahun_lahir != null && lahir >= me.tahun_lahir) {
+            errs.push(`Tahun lahir ${kind} (${lahir}) harus lebih awal dari tahun lahir ${me.nama_lengkap.split(' ')[0]} (${me.tahun_lahir})`);
+        }
+        if (tahun !== null) {
+            if (lahir !== null && tahun < lahir) errs.push('Tahun menikah tidak boleh sebelum tahun lahir pasangan');
+            if (me.tahun_lahir != null && tahun < me.tahun_lahir) errs.push('Tahun menikah tidak boleh sebelum tahun lahir ' + me.nama_lengkap.split(' ')[0]);
+        }
+        return { errs, nama, lahir: lahirRaw, wafat: wafatRaw, tahun: tahunRaw };
+    }
+
+    async function submitRelative(e) {
+        e.preventDefault();
+        showFormError('form-relatif-error', '');
+        const me = person(R.id);
+        const kind = R.kind;
+        if (!me) return;
+        const useExisting = R.tab === 'ada';
+        let existingId = null;
+        let v = null;
+
+        if (useExisting) {
+            existingId = Number($('#r-existing').value) || null;
+            if (!existingId) { showFormError('form-relatif-error', 'Pilih orang dari daftar, atau pindah ke “Orang baru”.'); return; }
+        } else {
+            v = validateNewRelative(me, kind);
+            if (v.errs.length) { showFormError('form-relatif-error', v.errs.join('. ') + '.'); return; }
+        }
+        const tahunMenikah = kind === 'pasangan' ? $('#r-tahun').value.trim() : '';
+
+        const btn = $('#btn-save-relatif');
+        btn.disabled = true; btn.textContent = 'Menyimpan…';
+        let createdId = null; // orang baru yang dibuat (untuk dibatalkan bila penautan gagal)
+        let linked = false;
+        let warn = '';
+        let name = '';
+        try {
+            let otherId = existingId;
+            if (useExisting) {
+                name = person(existingId).nama_lengkap;
+            } else {
+                const fd = new FormData();
+                fd.set('id', '');
+                fd.set('nama_lengkap', v.nama);
+                fd.set('nama_panggilan', $('#r-panggilan').value.trim());
+                fd.set('jenis_kelamin', REL_GENDER(me, kind));
+                fd.set('tahun_lahir', v.lahir);
+                fd.set('masih_hidup', $('#r-hidup').checked ? '1' : '0');
+                fd.set('tahun_wafat', v.wafat);
+                const j = await api(API.orang + '?action=save', { method: 'POST', body: fd });
+                createdId = j.id; otherId = j.id; name = v.nama;
+            }
+
+            if (kind === 'ayah' || kind === 'ibu') {
+                const f2 = new FormData();
+                f2.set('id', me.id); f2.set('role', kind); f2.set('parent_id', otherId);
+                await api(API.orang + '?action=set_parent', { method: 'POST', body: f2 });
+                linked = true;
+
+                // pernikahan dengan orang tua lainnya (opsional; kegagalannya tidak membatalkan penautan)
+                const other = kind === 'ayah' ? me.id_ibu : me.id_ayah;
+                if (other && !$('#r-wed-wrap').hidden && $('#r-wed').checked) {
+                    try {
+                        const f3 = new FormData();
+                        f3.set('id', ''); f3.set('tahun_menikah', ''); f3.set('catatan', '');
+                        f3.set('id_suami', kind === 'ayah' ? otherId : other);
+                        f3.set('id_istri', kind === 'ayah' ? other : otherId);
+                        await api(API.nikah + '?action=save', { method: 'POST', body: f3 });
+                    } catch (werr) { warn = ' (pernikahan belum tercatat: ' + werr.message + ')'; }
+                }
+            } else {
+                const f2 = new FormData();
+                f2.set('id', '');
+                f2.set('id_suami', me.jenis_kelamin === 'L' ? me.id : otherId);
+                f2.set('id_istri', me.jenis_kelamin === 'L' ? otherId : me.id);
+                f2.set('tahun_menikah', tahunMenikah); f2.set('catatan', '');
+                await api(API.nikah + '?action=save', { method: 'POST', body: f2 });
+                linked = true;
+            }
+        } catch (err) {
+            if (createdId && !linked) { // batalkan orang baru agar tidak tersisa data yatim
+                try { const d = new FormData(); d.set('id', createdId); await api(API.orang + '?action=delete', { method: 'POST', body: d }); } catch (x) { /* abaikan */ }
+            }
+            if (err.code === 'auth') { closeModal('modal-relatif'); await loadAuth(); openLogin('Sesi Anda berakhir. Silakan masuk kembali.'); }
+            else showFormError('form-relatif-error', err.message);
+            btn.disabled = false; btn.textContent = 'Simpan';
+            return;
+        }
+        btn.disabled = false; btn.textContent = 'Simpan';
+
+        closeModal('modal-relatif');
+        toast(`${REL_LABEL(me, kind).charAt(0).toUpperCase() + REL_LABEL(me, kind).slice(1)} ditambahkan: ${name}${warn}`, !!warn);
+        await refresh();
+        showDetail(me.id); // tetap di orang yang sama agar bisa langsung menambah kerabat berikutnya
+        if (S.route === 'silsilah') requestAnimationFrame(() => requestAnimationFrame(() => focusPerson(me.id)));
     }
 
     /* ============================================================
@@ -1177,6 +1392,8 @@
         'tree-expand': () => setAllBranches(false),
         'tree-collapse': () => setAllBranches(true),
         'tree-print': () => window.print(),
+        'add-relative': (d) => { closeModal('modal-detail'); openRelative(Number(d.id), d.kind); },
+        'relatif-tab': (d) => setRelativeTab(d.tab),
         'toggle-branch': (d) => toggleBranch(d.id),
         'jump-person': (d) => {
             const li = $(`#tree-canvas li[data-node="${d.id}"]`);
@@ -1205,6 +1422,9 @@
         setupTreeSearch();
         $('#form-pernikahan').addEventListener('submit', submitMarriage);
         $('#form-login').addEventListener('submit', submitLogin);
+        $('#form-relatif').addEventListener('submit', submitRelative);
+        $('#r-hidup').addEventListener('change', (e) => { $('#r-wafat-wrap').hidden = e.target.checked; if (!e.target.checked) $('#r-wafat').focus(); });
+        $('#r-existing').addEventListener('change', updateWedOption);
 
         $('#search-orang').addEventListener('input', debounce((e) => { S.people.q = e.target.value; S.people.limit = 50; renderPeople(); }, 150));
         $('#filter-status').addEventListener('change', (e) => { S.people.status = e.target.value; S.people.limit = 50; renderPeople(); });

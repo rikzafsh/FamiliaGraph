@@ -334,6 +334,55 @@ function asset(string $path): string
     </div>
 </div>
 
+<!-- ==================== MODAL: TAMBAH KERABAT (ayah / ibu / pasangan) ==================== -->
+<div class="modal" id="modal-relatif" role="dialog" aria-modal="true" aria-labelledby="relatif-title" data-static aria-hidden="true">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h2 id="relatif-title">Tambah ayah</h2>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+        </div>
+        <form id="form-relatif" novalidate>
+            <div class="modal-body">
+                <p class="muted small" id="relatif-intro"></p>
+
+                <div class="segmented seg-full" role="group" aria-label="Sumber data">
+                    <button type="button" id="rtab-baru" data-action="relatif-tab" data-tab="baru" aria-pressed="true">Orang baru</button>
+                    <button type="button" id="rtab-ada" data-action="relatif-tab" data-tab="ada" aria-pressed="false">Pilih yang sudah terdaftar</button>
+                </div>
+
+                <div id="relatif-baru">
+                    <label class="field"><span>Nama lengkap <b class="req" title="wajib">*</b></span>
+                        <input type="text" id="r-nama" maxlength="150" autocomplete="off" data-autofocus></label>
+                    <div class="grid-2">
+                        <label class="field"><span>Nama panggilan</span>
+                            <input type="text" id="r-panggilan" maxlength="50"></label>
+                        <label class="field"><span>Tahun lahir</span>
+                            <input type="number" id="r-lahir" min="1000" max="2100" inputmode="numeric" placeholder="boleh dikosongkan"></label>
+                    </div>
+                    <label class="check"><input type="checkbox" id="r-hidup" checked><span>Masih hidup</span></label>
+                    <label class="field" id="r-wafat-wrap" hidden><span>Tahun wafat</span>
+                        <input type="number" id="r-wafat" min="1000" max="2100" inputmode="numeric"></label>
+                    <p class="hint">Data lain (gelar, alamat, foto, dll.) bisa dilengkapi nanti lewat tombol “Ubah”.</p>
+                </div>
+
+                <div id="relatif-ada" hidden>
+                    <label class="field"><span>Pilih orang</span><select id="r-existing"></select></label>
+                </div>
+
+                <label class="field" id="r-tahun-wrap" hidden><span>Tahun menikah</span>
+                    <input type="number" id="r-tahun" min="1000" max="2100" inputmode="numeric" placeholder="boleh dikosongkan"></label>
+                <label class="check" id="r-wed-wrap" hidden><input type="checkbox" id="r-wed" checked><span id="r-wed-label"></span></label>
+
+                <div id="form-relatif-error" class="form-error" role="alert" hidden></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-close>Batal</button>
+                <button type="submit" class="btn btn-primary" id="btn-save-relatif">Simpan</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- ==================== MODAL: DETAIL ==================== -->
 <div class="modal" id="modal-detail" role="dialog" aria-modal="true" aria-labelledby="detail-title" aria-hidden="true">
     <div class="modal-box modal-lg">

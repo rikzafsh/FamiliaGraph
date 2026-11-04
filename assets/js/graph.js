@@ -173,166 +173,107 @@
 
     /* ---------------- Pohon keturunan ---------------- */
     /**
-     * Bangun pohon keturunan.
-     * - Setiap pernikahan punya satu "tuan rumah" (keluarga tempat pasangan itu ditampilkan):
-     *   pihak yang punya orang tua tercatat; jika keduanya punya/tidak punya, suami.
-     * - Anak ditempatkan di bawah keluarga tuan rumah pernikahan orang tuanya, sehingga
-     *   anak tidak pernah "hilang" dan tidak tampil ganda.
-     * Mengembalikan { roots: [node], focusId }.
+     * Pohon keturunan "inklusif": setiap anggota keluarga ditampilkan bersama SEMUA pasangannya
+     * dan SELURUH keturunannya. Leluhur pasangan tidak pernah ditampilkan di pohon ini
+     * (pasangan hanya menjadi kartu pendamping). Di dalam satu pohon, tiap orang menjadi anggota satu kali.
+     *
+     * Mengembalikan { roots, focusId, nodeIds }. Node: { id, person, spouses, skipped, children, via }.
      */
     function buildDescendantTree(idx, rootId) {
         const people = idx.people;
         const hasParents = (id) => { const p = people.get(id); return !!(p.id_ayah || p.id_ibu); };
+        const spousesOf = (id) => idx.spouses.get(id) || [];
 
-        const hostMarriages = new Map(); // hostId  -> [{guestId, marriage}]
-        const guestOf = new Map();       // guestId -> [{hostId, marriage}]
-        const pairHost = new Map();      // "suami-istri" -> hostId
-        idx.marriages.forEach((m) => {
-            const hf = hasParents(m.suami);
-            const wf = hasParents(m.istri);
-            const host = wf && !hf ? m.istri : m.suami;
-            const guest = host === m.suami ? m.istri : m.suami;
-            push(hostMarriages, host, { guestId: guest, marriage: m });
-            push(guestOf, guest, { hostId: host, marriage: m });
-            pairHost.set(m.suami + '-' + m.istri, host);
-        });
+        // Anak yang tampil di bawah seseorang: anaknya + anak pasangannya yang ayah/ibu lainnya tidak diketahui
+        function childList(id) {
+            const out = new Set(idx.children.get(id) || []);
+            spousesOf(id).forEach((sp) => {
+                (idx.children.get(sp.id) || []).forEach((cid) => {
+                    const c = people.get(cid);
+                    const other = c.id_ayah === sp.id ? c.id_ibu : c.id_ayah;
+                    if (!other) out.add(cid);
+                });
+            });
+            return Array.from(out).sort((x, y) => byBirth(people.get(x), people.get(y)));
+        }
 
-        // "node" = orang yang punya kotak keluarga sendiri di bagan
-        const isNode = (id) => hasParents(id) || hostMarriages.has(id) || !idx.spouses.has(id);
-        const attachPoint = (id) => {
-            if (isNode(id)) return id;
-            const g = guestOf.get(id);
-            return g ? g[0].hostId : id;
-        };
+        const nodeIds = new Set(); // semua orang yang punya "kotak keluarga" di bagan
+        const placed = new Set();  // semua orang yang tampil (anggota atau pendamping)
 
-        const kids = new Map(); // nodeId -> [{id, via}]
-        people.forEach((c) => {
-            const f = c.id_ayah;
-            const m = c.id_ibu;
-            if (!f && !m) return;
-            let target;
-            let via = null;
-            if (f && m) {
-                const h = pairHost.get(f + '-' + m);
-                if (h) { target = h; via = h === f ? m : f; }
-                else { target = attachPoint(f); via = target === f ? m : f; }
-            } else {
-                target = attachPoint(f || m);
-                via = null;
+        function buildTree(rid) {
+            const visited = new Set();
+            function build(id) {
+                if (visited.has(id)) return null;
+                visited.add(id); nodeIds.add(id); placed.add(id);
+                const spouses = spousesOf(id).map((sp) => {
+                    placed.add(sp.id);
+                    return { person: people.get(sp.id), tahun_menikah: sp.marriage.tahun, marriageId: sp.marriage.id };
+                });
+                const node = { id, person: people.get(id), spouses, skipped: [], children: [], via: null };
+                childList(id).forEach((cid) => {
+                    const child = build(cid);
+                    if (child) {
+                        const c = people.get(cid);
+                        child.via = c.id_ayah === id ? c.id_ibu : (c.id_ibu === id ? c.id_ayah : (c.id_ayah || c.id_ibu));
+                        node.children.push(child);
+                    } else {
+                        node.skipped.push(cid); // sudah tampil di cabang lain pada pohon ini
+                    }
+                });
+                return node;
             }
-            push(kids, target, { id: c.id, via });
-        });
-        kids.forEach((list) => list.sort((x, y) => byBirth(people.get(x.id), people.get(y.id))));
-
-        const visited = new Set();
-        const shown = new Set();
-
-        function buildNode(id) {
-            if (visited.has(id)) return null;
-            visited.add(id);
-            shown.add(id);
-            const spousesArr = (hostMarriages.get(id) || []).map((h) => {
-                shown.add(h.guestId);
-                return { person: people.get(h.guestId), tahun_menikah: h.marriage.tahun, marriageId: h.marriage.id };
-            });
-            // tampilkan penanda jika orang ini menikah ke keluarga lain (ditampilkan di sana)
-            const links = (guestOf.get(id) || [])
-                .filter((g) => g.hostId !== id)
-                .map((g) => ({ hostId: g.hostId, tahun: g.marriage.tahun }));
-            const node = { id, person: people.get(id), spouses: spousesArr, links, children: [], via: null };
-            (kids.get(id) || []).forEach((k) => {
-                const child = buildNode(k.id);
-                if (child) { child.via = k.via; node.children.push(child); }
-            });
-            return node;
+            return build(rid);
         }
 
         if (rootId != null && people.has(Number(rootId))) {
             const rid = Number(rootId);
-            // Jika pernikahan orang ini ditampilkan di keluarga pasangannya, tampilkan keluarga itu
-            // (lengkap dengan anak-anaknya) dan sorot orang yang dipilih.
-            const target = hostMarriages.has(rid) || !guestOf.has(rid) ? rid : guestOf.get(rid)[0].hostId;
-            const node = buildNode(target);
-            return { roots: node ? [node] : [], focusId: rid };
+            const node = buildTree(rid);
+            return { roots: node ? [node] : [], focusId: rid, nodeIds };
         }
+
+        // Akar = orang tanpa orang tua tercatat yang memulai garis keluarga.
+        // Menantu yang masuk ke keluarga lain hanya tampil sebagai pendamping.
+        const isRoot = (p) => {
+            if (hasParents(p.id)) return false;
+            const sp = spousesOf(p.id);
+            if (sp.length === 0) return true;
+            return p.jenis_kelamin === 'L' && sp.some((x) => !hasParents(x.id));
+        };
+        const rootPeople = Array.from(people.values()).filter(isRoot)
+            .sort((a, b) => (a.tahun_lahir != null ? a.tahun_lahir : 9999) - (b.tahun_lahir != null ? b.tahun_lahir : 9999) || a.id - b.id);
 
         const roots = [];
-        const rootPeople = Array.from(people.values())
-            .filter((p) => isNode(p.id) && !hasParents(p.id))
-            .sort((a, b) => (a.tahun_lahir != null ? a.tahun_lahir : 9999) - (b.tahun_lahir != null ? b.tahun_lahir : 9999) || a.id - b.id);
-        rootPeople.forEach((p) => {
-            const n = buildNode(p.id);
-            if (n) roots.push(n);
-        });
+        rootPeople.forEach((p) => { const n = buildTree(p.id); if (n) roots.push(n); });
         // Jaring pengaman: data janggal (mis. siklus) tidak boleh membuat orang menghilang
-        people.forEach((p) => {
-            if (!shown.has(p.id) && isNode(p.id)) { const n = buildNode(p.id); if (n) roots.push(n); }
-        });
-        people.forEach((p) => {
-            if (!shown.has(p.id)) { const n = buildNode(p.id); if (n) roots.push(n); }
-        });
-        return { roots, focusId: null };
+        people.forEach((p) => { if (!placed.has(p.id)) { const n = buildTree(p.id); if (n) roots.push(n); } });
+        return { roots, focusId: null, nodeIds };
     }
 
-
-    /* ---------------- Bagan leluhur (dari atas ke bawah) ---------------- */
+    /* ---------------- Pohon leluhur (pedigree) ---------------- */
     /**
-     * Jalur leluhur seseorang, digambar seperti bagan keturunan: leluhur tertua di atas,
-     * turun ke generasi berikutnya sampai orang yang dipilih di bawah.
-     * Hanya cabang yang menuju orang itu (dan pasangan yang merupakan leluhurnya) yang ditampilkan.
+     * Satu bagan tersambung untuk leluhur seseorang: orang yang dipilih di bawah, ayah & ibunya
+     * di atasnya, lalu orang tua masing-masing, dan seterusnya. Setiap orang hanya muncul sekali
+     * (jika leluhur yang sama dicapai lewat dua jalur, kemunculan kedua ditandai repeat:true).
+     * Node: { id, person, parents: [ayah, ibu], repeat, wed: {tahun}|null }
      */
-    function buildAncestorChart(idx, id) {
-        const rid = Number(id);
-        if (!idx.people.has(rid)) return { roots: [], focusId: null };
-
-        const A = new Set([rid]);
-        const stack = [rid];
-        while (stack.length) {
-            const p = idx.people.get(stack.pop());
-            [p.id_ayah, p.id_ibu].forEach((x) => { if (x && !A.has(x)) { A.add(x); stack.push(x); } });
-        }
-
-        function prune(node) {
-            const kids = node.children.map(prune).filter(Boolean);
-            if (!A.has(node.id) && kids.length === 0) return null;
-            node.children = kids;
-            node.spouses = node.spouses.filter((sp) => A.has(sp.person.id));
-            return node;
-        }
-        const roots = buildDescendantTree(idx, null).roots.map(prune).filter(Boolean);
-
-        const shown = new Set();
-        (function walk(list) {
-            list.forEach((n) => { shown.add(n.id); n.spouses.forEach((sp) => shown.add(sp.person.id)); walk(n.children); });
-        })(roots);
-        // penanda "menikah ke keluarga lain" hanya jika keluarga itu ikut tampil
-        (function fixLinks(list) {
-            list.forEach((n) => { n.links = n.links.filter((l) => shown.has(l.hostId)); fixLinks(n.children); });
-        })(roots);
-        // jaring pengaman: semua leluhur (dan orang yang dipilih) harus tampil
-        A.forEach((pid) => {
-            if (!shown.has(pid)) {
-                roots.push({ id: pid, person: idx.people.get(pid), spouses: [], links: [], children: [], via: null });
-                shown.add(pid);
-            }
-        });
-        return { roots, focusId: rid };
-    }
-
-    /* ---------------- Pohon leluhur ---------------- */
     function buildAncestorTree(idx, id, maxDepth) {
-        const limit = maxDepth || 12;
+        const limit = maxDepth || 14;
         const seen = new Set();
+        const marriageOf = (a, b) => {
+            const m = (idx.spouses.get(a) || []).find((x) => x.id === b);
+            return m ? { tahun: m.marriage.tahun } : null;
+        };
         function rec(pid, depth) {
             const p = idx.people.get(pid);
             if (!p) return null;
-            const node = { id: pid, person: p, parents: [], repeat: false };
+            const node = { id: pid, person: p, parents: [], repeat: false, wed: null };
             if (seen.has(pid)) { node.repeat = true; return node; }
             seen.add(pid);
             if (depth < limit) {
                 [p.id_ayah, p.id_ibu].forEach((par) => {
                     if (par) { const n = rec(par, depth + 1); if (n) node.parents.push(n); }
                 });
+                if (p.id_ayah && p.id_ibu) node.wed = marriageOf(p.id_ayah, p.id_ibu);
             }
             return node;
         }
@@ -554,7 +495,7 @@
     return {
         buildIndex, displayName, ageOf, yearsLabel, personLabel,
         parentsOf, siblingsOf, getRelatives, descendantIds, suggestAnakKe,
-        buildDescendantTree, buildAncestorTree, buildAncestorChart,
+        buildDescendantTree, buildAncestorTree,
         computeStats, dataQuality, searchPeople, describeRelation, fold,
     };
 });

@@ -17,6 +17,10 @@ switch ($action) {
         requireWrite();
         deleteOrang();
         break;
+    case 'set_parent':
+        requireWrite();
+        setParent();
+        break;
     default:
         fail('Aksi tidak dikenal', 400);
 }
@@ -228,6 +232,58 @@ function saveOrang(): void
     safeUnlink($fotoLamaDihapus);
 
     jsonResponse(['success' => true, 'message' => $message, 'id' => $savedId]);
+}
+
+/**
+ * Tautkan (atau lepaskan) ayah/ibu seseorang tanpa mengubah data lainnya.
+ * POST: id (anak), role ('ayah' | 'ibu'), parent_id (kosong = lepaskan)
+ */
+function setParent(): void
+{
+    $pdo  = db();
+    $id   = (int) ($_POST['id'] ?? 0);
+    $role = (string) ($_POST['role'] ?? '');
+    $pid  = (int) ($_POST['parent_id'] ?? 0);
+
+    if (!in_array($role, ['ayah', 'ibu'], true)) {
+        fail('Peran orang tua tidak valid');
+    }
+
+    $people = [];
+    foreach ($pdo->query('SELECT id, nama_lengkap, jenis_kelamin, tahun_lahir, id_ayah, id_ibu FROM orang') as $r) {
+        $people[(int) $r['id']] = $r;
+    }
+    if (!isset($people[$id])) {
+        fail('Data tidak ditemukan', 404);
+    }
+
+    if ($pid > 0) {
+        $label  = $role === 'ayah' ? 'Ayah' : 'Ibu';
+        $gender = $role === 'ayah' ? 'L' : 'P';
+
+        if (!isset($people[$pid])) {
+            fail("Data $label yang dipilih tidak ditemukan");
+        }
+        if ($pid === $id) {
+            fail("Seseorang tidak boleh menjadi $label dari dirinya sendiri");
+        }
+        if (in_array($pid, descendantIds($people, $id), true)) {
+            fail($label . ' yang dipilih (' . $people[$pid]['nama_lengkap'] . ') adalah keturunan orang ini sendiri');
+        }
+        if ($people[$pid]['jenis_kelamin'] !== $gender) {
+            fail("$label harus berjenis kelamin " . ($gender === 'L' ? 'laki-laki' : 'perempuan'));
+        }
+        $lahirOrtu  = $people[$pid]['tahun_lahir'];
+        $lahirAnak  = $people[$id]['tahun_lahir'];
+        if ($lahirOrtu !== null && $lahirAnak !== null && (int) $lahirOrtu >= (int) $lahirAnak) {
+            fail("Tahun lahir $label (" . (int) $lahirOrtu . ') harus lebih awal dari tahun lahir anaknya (' . (int) $lahirAnak . ')');
+        }
+    }
+
+    $column = $role === 'ayah' ? 'id_ayah' : 'id_ibu'; // daftar putih, bukan input pengguna
+    $pdo->prepare("UPDATE orang SET $column = ? WHERE id = ?")->execute([$pid > 0 ? $pid : null, $id]);
+
+    jsonResponse(['success' => true, 'message' => $pid > 0 ? 'Orang tua berhasil ditautkan' : 'Orang tua berhasil dilepas']);
 }
 
 /**

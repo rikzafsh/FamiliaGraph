@@ -376,3 +376,19 @@ li.collapsed > .branch-toggle .chev { transform: rotate(-90deg); }
 .tree-canvas.no-photos .person-card .avatar { display: none; }
 .tree-canvas.no-photos .person-card, .tree-canvas.no-photos .person-card.guest { min-height: 0; width: 140px; padding: 10px 8px; }
 .toolbar .check { margin: 0; }
+
+/* ---------- Bagan leluhur (pedigree): leluhur di atas, turun ke orang yang dipilih ---------- */
+.tree-up li { flex-direction: column-reverse; }
+.tree-up li > ul { padding-top: 0; padding-bottom: 30px; }
+.tree-up li > ul::before { top: auto; bottom: 0; }
+.tree-up li > ul::after { top: auto; bottom: 15px; }
+.tree-up li > ul > li::before { top: auto; bottom: -15px; }
+.tree-up .branch-toggle { margin-top: 0; margin-bottom: 6px; }
+.tree-up li > ul > .wed { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); z-index: 2; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; font-size: .72rem; line-height: 18px; color: var(--muted); white-space: nowrap; }
+
+/* ---------- Tambah kerabat ---------- */
+.chip.add { border-style: dashed; color: var(--brand); background: transparent; padding-left: 12px; font-weight: 600; }
+.chip.add:hover { background: var(--brand-soft); }
+.seg-full { display: flex; width: 100%; margin-bottom: 14px; }
+.seg-full button { flex: 1; }
+.rel-empty { color: var(--muted); font-size: .9rem; }
