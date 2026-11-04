@@ -95,9 +95,11 @@ function asset(string $path): string
                 <select id="select-root" aria-label="Mulai bagan dari"></select>
             </label>
 
-            <div class="segmented" role="group" aria-label="Arah bagan">
-                <button type="button" id="mode-desc" data-action="tree-mode" data-mode="desc" aria-pressed="true">Keturunan</button>
-                <button type="button" id="mode-anc" data-action="tree-mode" data-mode="anc" aria-pressed="false">Leluhur</button>
+            <div class="tgl-group" role="group" aria-label="Isi bagan (bisa dipilih bersamaan)">
+                <button type="button" class="tgl" id="opt-anc" data-action="tree-opt" data-opt="anc" aria-pressed="false">Leluhur</button>
+                <button type="button" class="tgl" id="opt-desc" data-action="tree-opt" data-opt="desc" aria-pressed="true">Keturunan</button>
+                <button type="button" class="tgl" id="opt-sib" data-action="tree-opt" data-opt="sib" aria-pressed="false">Saudara</button>
+                <button type="button" class="tgl" id="opt-sp" data-action="tree-opt" data-opt="sp" aria-pressed="false">Pasangan</button>
             </div>
 
             <label class="check"><input type="checkbox" id="tree-photos" checked><span>Tampilkan foto</span></label>
@@ -371,6 +373,10 @@ function asset(string $path): string
 
                 <label class="field" id="r-tahun-wrap" hidden><span>Tahun menikah</span>
                     <input type="number" id="r-tahun" min="1000" max="2100" inputmode="numeric" placeholder="boleh dikosongkan"></label>
+                <div class="kids-pick" id="r-kids-wrap" hidden>
+                    <p id="r-kids-title"></p>
+                    <div id="r-kids-list"></div>
+                </div>
                 <label class="check" id="r-wed-wrap" hidden><input type="checkbox" id="r-wed" checked><span id="r-wed-label"></span></label>
 
                 <div id="form-relatif-error" class="form-error" role="alert" hidden></div>

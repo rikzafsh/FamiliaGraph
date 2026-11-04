@@ -179,15 +179,17 @@
      *
      * Mengembalikan { roots, focusId, nodeIds }. Node: { id, person, spouses, skipped, children, via }.
      */
-    function buildDescendantTree(idx, rootId) {
+    function buildDescendantTree(idx, rootId, opts) {
+        const o = Object.assign({ spouses: true, descendants: true }, opts || {});
         const people = idx.people;
         const hasParents = (id) => { const p = people.get(id); return !!(p.id_ayah || p.id_ibu); };
         const spousesOf = (id) => idx.spouses.get(id) || [];
 
         // Anak yang tampil di bawah seseorang: anaknya + anak pasangannya yang ayah/ibu lainnya tidak diketahui
         function childList(id) {
+            if (!o.descendants) return [];
             const out = new Set(idx.children.get(id) || []);
-            spousesOf(id).forEach((sp) => {
+            if (o.spouses) spousesOf(id).forEach((sp) => {
                 (idx.children.get(sp.id) || []).forEach((cid) => {
                     const c = people.get(cid);
                     const other = c.id_ayah === sp.id ? c.id_ibu : c.id_ayah;
@@ -205,7 +207,7 @@
             function build(id) {
                 if (visited.has(id)) return null;
                 visited.add(id); nodeIds.add(id); placed.add(id);
-                const spouses = spousesOf(id).map((sp) => {
+                const spouses = (o.spouses ? spousesOf(id) : []).map((sp) => {
                     placed.add(sp.id);
                     return { person: people.get(sp.id), tahun_menikah: sp.marriage.tahun, marriageId: sp.marriage.id };
                 });
@@ -278,6 +280,66 @@
             return node;
         }
         return rec(Number(id), 0);
+    }
+
+
+    /* ---------------- Saudara kandung ---------------- */
+    /** Saudara kandung = ayah DAN ibunya sama persis (saudara tiri tidak ikut). */
+    function fullSiblings(idx, id) {
+        const p = idx.people.get(Number(id));
+        if (!p || (!p.id_ayah && !p.id_ibu)) return [];
+        const seen = new Set();
+        const out = [];
+        [p.id_ayah, p.id_ibu].forEach((par) => {
+            (par ? idx.children.get(par) || [] : []).forEach((cid) => {
+                if (cid === p.id || seen.has(cid)) return;
+                seen.add(cid);
+                const sb = idx.people.get(cid);
+                if (sb.id_ayah === p.id_ayah && sb.id_ibu === p.id_ibu) out.push(sb);
+            });
+        });
+        return out.sort(byBirth);
+    }
+
+    /* ---------------- Bagan terpadu untuk satu orang ---------------- */
+    /**
+     * Gabungan yang bisa dihidupkan bersamaan:
+     *   ancestors   - garis leluhur lurus ke atas (tanpa paman/bibi)
+     *   descendants - keturunan saja (tanpa pasangan keturunan, kecuali spouses = true)
+     *   siblings    - saudara kandung, sejajar dengan orang yang dipilih
+     *   spouses     - tampilkan pasangan (orang yang dipilih dan keturunannya)
+     * Hasil: { focusId, up: {parents, wed}|null, kids: [node], nodeIds }
+     */
+    function buildFocalChart(idx, rootId, opts) {
+        const o = Object.assign({ ancestors: false, descendants: true, siblings: false, spouses: false }, opts || {});
+        const rid = Number(rootId);
+        const root = idx.people.get(rid);
+        if (!root) return null;
+
+        const nodeIds = new Set();
+        let up = null;
+        if (o.ancestors) {
+            const ped = buildAncestorTree(idx, rid);
+            if (ped.parents.length) {
+                up = { parents: ped.parents, wed: ped.wed };
+                (function walk(n) { nodeIds.add(n.id); n.parents.forEach(walk); })({ id: -1, parents: ped.parents });
+                nodeIds.delete(-1);
+            }
+        }
+
+        const dt = buildDescendantTree(idx, rid, { spouses: o.spouses, descendants: o.descendants });
+        const rootNode = dt.roots[0];
+        dt.nodeIds.forEach((x) => nodeIds.add(x));
+
+        const kids = [rootNode];
+        if (o.siblings) {
+            fullSiblings(idx, rid).forEach((sb) => {
+                nodeIds.add(sb.id);
+                kids.push({ id: sb.id, person: sb, spouses: [], skipped: [], children: [], via: null, sibling: true });
+            });
+        }
+        kids.sort((a, b) => byBirth(a.person, b.person));
+        return { focusId: rid, up, kids, nodeIds };
     }
 
     /* ---------------- Statistik & kualitas data ---------------- */
@@ -495,7 +557,7 @@
     return {
         buildIndex, displayName, ageOf, yearsLabel, personLabel,
         parentsOf, siblingsOf, getRelatives, descendantIds, suggestAnakKe,
-        buildDescendantTree, buildAncestorTree,
+        buildDescendantTree, buildAncestorTree, buildFocalChart, fullSiblings,
         computeStats, dataQuality, searchPeople, describeRelation, fold,
     };
 });

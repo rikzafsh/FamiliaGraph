@@ -16,7 +16,7 @@
         orang: [], nikah: [], idx: null, loaded: false,
         route: 'beranda', params: {},
         people: { q: '', status: 'all', gender: 'all', sort: 'nama', limit: 50 },
-        tree: { rootId: null, mode: 'desc', collapsed: new Set(), scale: 1, x: 0, y: 0, dirty: true, focusId: null, hidePhotos: false },
+        tree: { rootId: null, opts: { anc: false, desc: true, sib: false, sp: false }, collapsed: new Set(), scale: 1, x: 0, y: 0, dirty: true, focusId: null, hidePhotos: false },
     };
 
     /* ---------------- Utilitas ---------------- */
@@ -162,10 +162,9 @@
                 const nr = params.root ? Number(params.root) : null;
                 if (nr !== S.tree.rootId) { S.tree.rootId = nr; S.tree.dirty = true; S.tree.collapsed.clear(); }
             }
-            if (params.mode) {
-                const nm = params.mode === 'anc' ? 'anc' : 'desc';
-                if (nm !== S.tree.mode) { S.tree.mode = nm; S.tree.dirty = true; }
-            }
+            const optsBefore = JSON.stringify(S.tree.opts);
+            applyOptParams(params);
+            if (JSON.stringify(S.tree.opts) !== optsBefore) S.tree.dirty = true;
             if (routeChanged) S.tree.dirty = true; // tampilan baru terlihat: ukur ulang
             syncTreeControls();
             if (S.tree.dirty || params.focus) {
@@ -380,14 +379,31 @@
        ============================================================ */
     const T = S.tree;
 
+    const OPT_IDS = { anc: 'opt-anc', desc: 'opt-desc', sib: 'opt-sib', sp: 'opt-sp' };
+    const b01 = (v) => (v ? '1' : '0');
+
+    // Opsi isi bagan dibawa di URL (#/silsilah?root=5&anc=1&desc=1&sib=0&sp=0) sehingga bisa dibagikan
+    function treeParams(rootOverride) {
+        const root = rootOverride !== undefined ? rootOverride : T.rootId;
+        return { root: root || '', anc: b01(T.opts.anc), desc: b01(T.opts.desc), sib: b01(T.opts.sib), sp: b01(T.opts.sp) };
+    }
+    function applyOptParams(params) {
+        if (params.mode && params.anc === undefined && params.desc === undefined) { // tautan lama
+            T.opts.anc = params.mode === 'anc';
+            T.opts.desc = params.mode !== 'anc';
+        }
+        Object.keys(OPT_IDS).forEach((k) => { if (params[k] !== undefined) T.opts[k] = params[k] === '1'; });
+    }
+
     function syncTreeControls() {
         $('#select-root').value = T.rootId || '';
         const hasRoot = !!T.rootId;
-        if (!hasRoot && T.mode === 'anc') T.mode = 'desc';
-        $('#mode-desc').setAttribute('aria-pressed', String(T.mode === 'desc'));
-        $('#mode-anc').setAttribute('aria-pressed', String(T.mode === 'anc'));
-        $('#mode-anc').disabled = !hasRoot;
-        $('#mode-anc').title = hasRoot ? '' : 'Pilih orang pada “Mulai dari” untuk melihat leluhurnya';
+        Object.keys(OPT_IDS).forEach((k) => {
+            const b = $('#' + OPT_IDS[k]);
+            b.setAttribute('aria-pressed', String(!!T.opts[k]));
+            b.disabled = !hasRoot;
+            b.title = hasRoot ? '' : 'Pilih orang pada “Mulai dari” untuk memakai opsi ini';
+        });
     }
 
     function cardHtml(p, opts) {
@@ -411,6 +427,19 @@
     function countAnc(n) { return n.parents.reduce((s, c) => s + 1 + countAnc(c), 0); }
 
     let chartNodeIds = new Set(); // orang yang punya "kotak keluarga" sendiri pada bagan yang sedang tampil
+    let labelRoot = null;         // orang yang dipilih pada "Mulai dari": label kartu dihitung relatif terhadapnya
+    const labelCache = new Map();
+
+    // "kakek", "kakek buyut", "adik perempuan", "anak", "cucu", ... relatif terhadap orang yang dipilih
+    function relLabel(pid) {
+        if (!labelRoot || pid === labelRoot) return '';
+        if (labelCache.has(pid)) return labelCache.get(pid);
+        const r = FG.describeRelation(S.idx, pid, labelRoot);
+        let t = r.term || '';
+        if (t.indexOf('anak ') === 0) t = 'anak'; // "anak laki-laki" -> "anak"
+        labelCache.set(pid, t);
+        return t;
+    }
 
     // Pendamping yang juga punya kotak keluarga sendiri di bagan ini: beri tautan untuk melompat ke sana
     function guestOriginLink(p) {
@@ -422,7 +451,9 @@
     function descNodeHtml(node, parent) {
         const host = node.person;
         let viaText = '';
-        if (parent && node.via) {
+        if (labelRoot) {
+            viaText = relLabel(node.id);
+        } else if (parent && node.via) {
             const needed = parent.spouses.length > 1 || !parent.spouses.some((s) => s.person.id === node.via);
             const vp = person(node.via);
             if (needed && vp) viaText = 'anak dari ' + (vp.nama_panggilan || vp.nama_lengkap.split(' ')[0]);
@@ -434,7 +465,7 @@
         const hostCard = cardHtml(host, { host: true, via: viaText, links: skipped });
         const guests = node.spouses.map((s) => ({
             mark: `<span class="marriage-mark" title="Menikah${s.tahun_menikah ? ' tahun ' + s.tahun_menikah : ''}">⚭${s.tahun_menikah ? `<small>${s.tahun_menikah}</small>` : ''}</span>`,
-            card: cardHtml(s.person, { guest: true, links: guestOriginLink(s.person) }),
+            card: cardHtml(s.person, { guest: true, via: labelRoot ? relLabel(s.person.id) : '', links: guestOriginLink(s.person) }),
             gender: s.person.jenis_kelamin,
         }));
         let couple;
@@ -450,24 +481,26 @@
             <div class="couple">${couple}</div>
             ${hasKids ? `<button type="button" class="branch-toggle" data-action="toggle-branch" data-id="${node.id}" aria-expanded="${!collapsed}" aria-label="Buka/tutup ${node.children.length} anak">
                 <span class="chev">▾</span>${countDesc(node)}</button>
-            <ul>${node.children.map((c) => descNodeHtml(c, node)).join('')}</ul>` : ''}
+            <ul class="dn">${node.children.map((c) => descNodeHtml(c, node)).join('')}</ul>` : ''}
         </li>`;
     }
 
-    // Bagan leluhur: satu pohon tersambung; leluhur di atas, turun ke orang yang dipilih di bawah
-    function pedNodeHtml(node, role) {
-        const via = [role, node.repeat ? 'sudah tampil di tempat lain' : ''].filter(Boolean).join(' · ');
+    // Leluhur: tiap orang di atas anaknya; ayah & ibu sejajar di baris yang sama
+    function pedNodeHtml(node) {
+        const via = [relLabel(node.id), node.repeat ? 'sudah tampil di tempat lain' : ''].filter(Boolean).join(' · ');
         const again = node.repeat
             ? `<span class="lnk" data-action="jump-person" data-id="${node.id}" title="Orang ini sudah tampil di jalur lain — klik untuk melompat">↗ lihat</span>` : '';
         const has = node.parents.length > 0;
         const collapsed = !node.repeat && T.collapsed.has(node.id);
-        const wed = node.wed ? `<span class="wed" title="Pernikahan kedua orang tua">⚭${node.wed.tahun ? ' ' + node.wed.tahun : ''}</span>` : '';
-        return `<li${node.repeat ? '' : ` data-node="${node.id}"`} class="${collapsed && has ? 'collapsed' : ''}">
+        return `<li${node.repeat ? '' : ` data-node="${node.id}"`} class="pl${collapsed && has ? ' collapsed' : ''}">
             <div class="couple">${cardHtml(node.person, { host: true, via, links: again })}</div>
             ${has ? `<button type="button" class="branch-toggle" data-action="toggle-branch" data-id="${node.id}" aria-expanded="${!collapsed}" aria-label="Buka/tutup leluhur">
                 <span class="chev">▾</span>${countAnc(node)}</button>
-            <ul>${node.parents.map((c) => pedNodeHtml(c, c.id === node.person.id_ayah ? 'ayah' : 'ibu')).join('')}${wed}</ul>` : ''}
+            <ul class="up">${node.parents.map((c) => pedNodeHtml(c)).join('')}${wedPill(node)}</ul>` : ''}
         </li>`;
+    }
+    function wedPill(node) {
+        return node.wed ? `<span class="wed" title="Pernikahan kedua orang tua">⚭${node.wed.tahun ? ' ' + node.wed.tahun : ''}</span>` : '';
     }
 
     function renderTree() {
@@ -478,15 +511,22 @@
                 ${isAdmin() ? '<button class="btn btn-primary" data-action="add-person">+ Tambah anggota pertama</button>' : ''}</div>`;
             return;
         }
-        if (T.mode === 'anc' && T.rootId && person(T.rootId)) {
-            // Leluhur: SATU bagan tersambung (tanpa nama ganda), leluhur di atas, turun ke orang yang dipilih
-            T.focusId = T.rootId;
-            chartNodeIds = new Set();
-            const ped = FG.buildAncestorTree(S.idx, T.rootId);
-            canvas.innerHTML = `<div class="forest"><div class="tree tree-up forest-item"><ul>${pedNodeHtml(ped, '')}</ul></div></div>`;
+        labelCache.clear();
+        const rid = T.rootId && person(T.rootId) ? T.rootId : null;
+        labelRoot = rid;
+        if (rid) {
+            // Orang dipilih: leluhur / keturunan / saudara / pasangan dapat dihidupkan bersamaan
+            const o = T.opts;
+            const chart = FG.buildFocalChart(S.idx, rid, { ancestors: o.anc, descendants: o.desc, siblings: o.sib, spouses: o.sp });
+            T.focusId = chart.focusId;
+            chartNodeIds = chart.nodeIds;
+            const up = chart.up
+                ? `<ul class="up">${chart.up.parents.map((n) => pedNodeHtml(n)).join('')}${wedPill(chart.up)}</ul>` : '';
+            canvas.innerHTML = `<div class="forest"><div class="tree focal forest-item">${up}
+                <ul class="dn kids${chart.up ? '' : ' nolink'}">${chart.kids.map((k) => descNodeHtml(k, null)).join('')}</ul></div></div>`;
         } else {
-            const t = FG.buildDescendantTree(S.idx, T.rootId);
-            T.focusId = t.focusId;
+            const t = FG.buildDescendantTree(S.idx, null);
+            T.focusId = null;
             chartNodeIds = t.nodeIds;
             canvas.innerHTML = `<div class="forest">${t.roots.map((r) =>
                 `<div class="tree forest-item"><ul>${descNodeHtml(r, null)}</ul></div>`).join('')}</div>`;
@@ -507,7 +547,7 @@
             const a = host.offsetLeft + host.offsetWidth / 2 - li.offsetWidth / 2;
             li.style.setProperty('--a', a.toFixed(1) + 'px');
         });
-        $$('li > ul', canvas).forEach((ul) => {
+        $$('ul.dn, ul.up', canvas).forEach((ul) => {
             if (!ul.offsetWidth) return; // cabang sedang diringkas
             const stem = ul.offsetWidth / 2;
             let l = stem, r = stem;
@@ -540,7 +580,7 @@
         const vw = v.clientWidth, vh = v.clientHeight;
         const cw = c.offsetWidth, ch = c.offsetHeight;
         if (!cw || !vw) return;
-        let s = Math.min(vw / cw, 1);
+        let s = Math.min(vw / cw, vh / ch, 1); // muat lebar DAN tinggi (bagan leluhur bisa tinggi)
         const floor = full === true ? 0.15 : (vw < 600 ? 0.55 : 0.3);
         s = Math.max(s, floor);
         T.scale = s;
@@ -588,7 +628,7 @@
     function goToPerson(id) {
         if (S.route !== 'silsilah') { go('silsilah', { focus: id }); return; }
         if (!$(`.person-card[data-pid="${id}"]`, canvasEl())) {
-            T.rootId = null; T.mode = 'desc';
+            T.rootId = null;
             syncTreeControls(); renderTree(); fitTree();
         }
         focusPerson(id);
@@ -1146,6 +1186,29 @@
         });
     }
 
+    // Anak orang ini yang pasangan (ayah/ibu)-nya belum tercatat -> kandidat untuk otomatis ditautkan ke pasangan baru
+    function kidsNeedingParent(me) {
+        const slot = me.jenis_kelamin === 'L' ? 'id_ibu' : 'id_ayah';
+        return (S.idx.children.get(me.id) || []).map((id) => person(id)).filter((c) => c && !c[slot]);
+    }
+
+    function renderKidsPick() {
+        const wrap = $('#r-kids-wrap');
+        const me = person(R.id);
+        if (!me || R.kind !== 'pasangan') { wrap.hidden = true; return; }
+        let kids = kidsNeedingParent(me);
+        if (R.tab === 'ada') { // pasangan terdaftar: sembunyikan anak yang lahir lebih awal dari pasangan itu
+            const sp = person(Number($('#r-existing').value));
+            if (sp && sp.tahun_lahir != null) kids = kids.filter((c) => c.tahun_lahir == null || sp.tahun_lahir < c.tahun_lahir);
+        }
+        if (!kids.length) { wrap.hidden = true; $('#r-kids-list').innerHTML = ''; return; }
+        const role = me.jenis_kelamin === 'L' ? 'ibu' : 'ayah';
+        $('#r-kids-title').textContent = `Jadikan pasangan ini sebagai ${role} dari anak-anak berikut (${role}nya belum tercatat):`;
+        $('#r-kids-list').innerHTML = kids.map((c) =>
+            `<label class="check"><input type="checkbox" data-kid="${c.id}" checked><span>${esc(c.nama_lengkap)}${c.tahun_lahir != null ? ' (' + c.tahun_lahir + ')' : ''}</span></label>`).join('');
+        wrap.hidden = false;
+    }
+
     function setRelativeTab(tab) {
         R.tab = tab;
         $('#rtab-baru').setAttribute('aria-pressed', String(tab === 'baru'));
@@ -1153,6 +1216,7 @@
         $('#relatif-baru').hidden = tab !== 'baru';
         $('#relatif-ada').hidden = tab !== 'ada';
         updateWedOption();
+        renderKidsPick();
         const f = tab === 'baru' ? $('#r-nama') : $('#r-existing');
         if (f) setTimeout(() => f.focus(), 20);
     }
@@ -1211,6 +1275,14 @@
         if ((kind === 'ayah' || kind === 'ibu') && lahir !== null && me.tahun_lahir != null && lahir >= me.tahun_lahir) {
             errs.push(`Tahun lahir ${kind} (${lahir}) harus lebih awal dari tahun lahir ${me.nama_lengkap.split(' ')[0]} (${me.tahun_lahir})`);
         }
+        if (kind === 'pasangan' && lahir !== null) {
+            $$('#r-kids-list input[data-kid]:checked').forEach((i) => {
+                const c = person(Number(i.dataset.kid));
+                if (c && c.tahun_lahir != null && lahir >= c.tahun_lahir) {
+                    errs.push(`Tahun lahir pasangan (${lahir}) harus lebih awal dari ${c.nama_lengkap} (${c.tahun_lahir}); hilangkan centang anak tersebut atau perbaiki tahunnya`);
+                }
+            });
+        }
         if (tahun !== null) {
             if (lahir !== null && tahun < lahir) errs.push('Tahun menikah tidak boleh sebelum tahun lahir pasangan');
             if (me.tahun_lahir != null && tahun < me.tahun_lahir) errs.push('Tahun menikah tidak boleh sebelum tahun lahir ' + me.nama_lengkap.split(' ')[0]);
@@ -1243,6 +1315,7 @@
         let linked = false;
         let warn = '';
         let name = '';
+        let kidsLinked = 0;
         try {
             let otherId = existingId;
             if (useExisting) {
@@ -1285,6 +1358,20 @@
                 f2.set('tahun_menikah', tahunMenikah); f2.set('catatan', '');
                 await api(API.nikah + '?action=save', { method: 'POST', body: f2 });
                 linked = true;
+
+                // anak yang dicentang otomatis mendapat pasangan ini sebagai ayah/ibunya (kegagalan tidak membatalkan pernikahan)
+                const picked = $$('#r-kids-list input[data-kid]:checked').map((i) => Number(i.dataset.kid));
+                const role = me.jenis_kelamin === 'L' ? 'ibu' : 'ayah';
+                const failed = [];
+                for (const kid of picked) {
+                    try {
+                        const f4 = new FormData();
+                        f4.set('id', kid); f4.set('role', role); f4.set('parent_id', otherId);
+                        await api(API.orang + '?action=set_parent', { method: 'POST', body: f4 });
+                        kidsLinked++;
+                    } catch (kerr) { failed.push(person(kid).nama_lengkap); }
+                }
+                if (failed.length) warn += ' (belum tertaut ke: ' + failed.join(', ') + ')';
             }
         } catch (err) {
             if (createdId && !linked) { // batalkan orang baru agar tidak tersisa data yatim
@@ -1298,7 +1385,7 @@
         btn.disabled = false; btn.textContent = 'Simpan';
 
         closeModal('modal-relatif');
-        toast(`${REL_LABEL(me, kind).charAt(0).toUpperCase() + REL_LABEL(me, kind).slice(1)} ditambahkan: ${name}${warn}`, !!warn);
+        toast(`${REL_LABEL(me, kind).charAt(0).toUpperCase() + REL_LABEL(me, kind).slice(1)} ditambahkan: ${name}${kidsLinked ? ` · ${kidsLinked} anak ditautkan` : ''}${warn}`, !!warn);
         await refresh();
         showDetail(me.id); // tetap di orang yang sama agar bisa langsung menambah kerabat berikutnya
         if (S.route === 'silsilah') requestAnimationFrame(() => requestAnimationFrame(() => focusPerson(me.id)));
@@ -1378,7 +1465,7 @@
             closeModal('modal-detail');
             openMarriageForm(null, p.jenis_kelamin === 'L' ? { suami: p.id } : { istri: p.id });
         },
-        'view-in-tree': (d) => { closeAllModals(); go('silsilah', { root: d.id, mode: 'desc' }); },
+        'view-in-tree': (d) => { closeAllModals(); go('silsilah', treeParams(Number(d.id))); },
         'rel-from': (d) => { closeAllModals(); go('hubungan', { a: d.id }); },
         'rel-swap': () => { const a = $('#rel-a'), b = $('#rel-b'); const t = a.value; a.value = b.value; b.value = t; renderRelation(); },
         'seed': async () => {
@@ -1400,9 +1487,10 @@
             const hostCard = li ? $(':scope > .couple > .person-card[data-host]', li) : null;
             if (!focusPerson(Number(d.id), hostCard)) toast('Orang ini tidak tampil pada bagan saat ini', true);
         },
-        'tree-mode': (d) => {
-            if (d.mode === 'anc' && !T.rootId) return;
-            go('silsilah', { root: T.rootId || '', mode: d.mode });
+        'tree-opt': (d) => {
+            if (!T.rootId) return;
+            T.opts[d.opt] = !T.opts[d.opt];
+            go('silsilah', treeParams());
             T.dirty = true; applyRoute();
         },
     };
@@ -1424,7 +1512,7 @@
         $('#form-login').addEventListener('submit', submitLogin);
         $('#form-relatif').addEventListener('submit', submitRelative);
         $('#r-hidup').addEventListener('change', (e) => { $('#r-wafat-wrap').hidden = e.target.checked; if (!e.target.checked) $('#r-wafat').focus(); });
-        $('#r-existing').addEventListener('change', updateWedOption);
+        $('#r-existing').addEventListener('change', () => { updateWedOption(); renderKidsPick(); });
 
         $('#search-orang').addEventListener('input', debounce((e) => { S.people.q = e.target.value; S.people.limit = 50; renderPeople(); }, 150));
         $('#filter-status').addEventListener('change', (e) => { S.people.status = e.target.value; S.people.limit = 50; renderPeople(); });
@@ -1432,9 +1520,8 @@
         $('#sort-orang').addEventListener('change', (e) => { S.people.sort = e.target.value; renderPeople(); });
         $('#select-root').addEventListener('change', (e) => {
             T.rootId = e.target.value ? Number(e.target.value) : null;
-            if (!T.rootId) T.mode = 'desc';
             T.collapsed.clear();
-            go('silsilah', { root: T.rootId || '', mode: T.mode });
+            go('silsilah', treeParams());
             T.dirty = true; applyRoute();
         });
         // Opsi sembunyikan foto profil pada bagan (diingat di browser)

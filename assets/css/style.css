@@ -278,13 +278,27 @@ legend { font-weight: 700; font-size: .85rem; text-transform: uppercase; letter-
 .forest { display: flex; gap: 56px; align-items: flex-start; }
 .tree ul { list-style: none; margin: 0; padding: 0; display: flex; justify-content: center; align-items: flex-start; }
 .tree li { list-style: none; position: relative; padding: 0 8px; display: flex; flex-direction: column; align-items: center; }
-/* Konektor: batang dari orang tua -> garis mendatar -> turunan lurus ke kartu anak.
-   Posisi garis mendatar (--bl, --bw) dan titik turun (--a) dihitung oleh JS agar tepat ke kartu anak. */
-.tree li > ul { position: relative; padding-top: 30px; }
-.tree li > ul::before { content: ""; position: absolute; top: 0; left: 50%; margin-left: -1px; height: 15px; border-left: 2px solid var(--tree-line); }
-.tree li > ul::after { content: ""; position: absolute; top: 15px; left: var(--bl, 0px); width: var(--bw, 0px); border-top: 2px solid var(--tree-line); }
-.tree li > ul > li::before { content: ""; position: absolute; top: -15px; left: calc(50% + var(--a, 0px)); margin-left: -1px; height: 15px; border-left: 2px solid var(--tree-line); }
+.tree li.pl { flex-direction: column-reverse; }            /* li leluhur: kartu di bawah, leluhurnya di atas */
+.tree .focal { display: flex; flex-direction: column; align-items: center; }
+/* Konektor. ul.dn = anak-anak di BAWAH induk; ul.up = orang tua di ATAS anak.
+   Posisi garis mendatar (--bl, --bw) dan titik turun/naik (--a) dihitung JS agar tepat ke kartu. */
+.tree ul.dn, .tree ul.up { position: relative; }
+.tree ul.dn { padding-top: 30px; }
+.tree ul.up { padding-bottom: 30px; align-items: flex-end; } /* kartu pasangan/leluhur sejajar di bawah */
+.tree ul.dn::before, .tree ul.up::before { content: ""; position: absolute; left: 50%; margin-left: -1px; height: 15px; border-left: 2px solid var(--tree-line); }
+.tree ul.dn::before { top: 0; }
+.tree ul.up::before { bottom: 0; }
+.tree ul.dn::after, .tree ul.up::after { content: ""; position: absolute; left: var(--bl, 0px); width: var(--bw, 0px); border-top: 2px solid var(--tree-line); }
+.tree ul.dn::after { top: 15px; }
+.tree ul.up::after { bottom: 15px; }
+.tree ul.dn > li::before, .tree ul.up > li::before { content: ""; position: absolute; left: calc(50% + var(--a, 0px)); margin-left: -1px; height: 15px; border-left: 2px solid var(--tree-line); }
+.tree ul.dn > li::before { top: -15px; }
+.tree ul.up > li::before { bottom: -15px; }
+.tree ul.dn.nolink { padding-top: 0; }                       /* baris tanpa induk di atasnya: tanpa garis */
+.tree ul.dn.nolink::before, .tree ul.dn.nolink::after, .tree ul.dn.nolink > li::before { display: none; }
 .tree li.collapsed > ul { display: none; }
+.tree li.pl > .branch-toggle { margin-top: 0; margin-bottom: 6px; }
+.tree ul.up > .wed { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); z-index: 2; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; font-size: .72rem; line-height: 18px; color: var(--muted); white-space: nowrap; }
 
 .couple { display: flex; align-items: center; gap: 0; }
 .marriage-mark { display: grid; justify-items: center; font-size: 1.1rem; font-weight: 700; color: var(--muted); padding: 0 6px; line-height: 1.1; }
@@ -377,18 +391,23 @@ li.collapsed > .branch-toggle .chev { transform: rotate(-90deg); }
 .tree-canvas.no-photos .person-card, .tree-canvas.no-photos .person-card.guest { min-height: 0; width: 140px; padding: 10px 8px; }
 .toolbar .check { margin: 0; }
 
-/* ---------- Bagan leluhur (pedigree): leluhur di atas, turun ke orang yang dipilih ---------- */
-.tree-up li { flex-direction: column-reverse; }
-.tree-up li > ul { padding-top: 0; padding-bottom: 30px; }
-.tree-up li > ul::before { top: auto; bottom: 0; }
-.tree-up li > ul::after { top: auto; bottom: 15px; }
-.tree-up li > ul > li::before { top: auto; bottom: -15px; }
-.tree-up .branch-toggle { margin-top: 0; margin-bottom: 6px; }
-.tree-up li > ul > .wed { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); z-index: 2; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; font-size: .72rem; line-height: 18px; color: var(--muted); white-space: nowrap; }
-
 /* ---------- Tambah kerabat ---------- */
 .chip.add { border-style: dashed; color: var(--brand); background: transparent; padding-left: 12px; font-weight: 600; }
 .chip.add:hover { background: var(--brand-soft); }
 .seg-full { display: flex; width: 100%; margin-bottom: 14px; }
 .seg-full button { flex: 1; }
 .rel-empty { color: var(--muted); font-size: .9rem; }
+
+/* ---------- Opsi isi bagan: Leluhur / Keturunan / Saudara / Pasangan (boleh aktif bersamaan) ---------- */
+.tgl-group { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.tgl { border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 7px 14px; cursor: pointer; font-weight: 600; font-size: .9rem; display: inline-flex; align-items: center; gap: 6px; }
+.tgl::before { content: ""; width: 14px; height: 14px; border-radius: 4px; border: 2px solid currentColor; box-sizing: border-box; flex: none; }
+.tgl[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+.tgl[aria-pressed="true"]::before { background: currentColor; box-shadow: inset 0 0 0 2px var(--brand); }
+.tgl:hover:not([disabled]) { border-color: var(--brand); }
+.tgl[disabled] { opacity: .45; cursor: not-allowed; }
+
+/* Pilihan anak pada tambah pasangan */
+.kids-pick { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; background: var(--surface-2); }
+.kids-pick p { margin: 0 0 6px; font-size: .9rem; font-weight: 600; }
+.kids-pick .check { margin: 2px 0; }
