@@ -532,7 +532,7 @@
             else if (r.a === 1 && r.b === 1) term = 'ipar';
             else if (r.a === 1 && r.b === 0) term = 'anak tiri';
             else term = bloodTerm(r, A, S) + ' dari pasangannya';
-            return { kind: 'inlaw', term, text: say(term, ' (melalui ' + S.nama_lengkap + ')') };
+            return { kind: 'inlaw', term, text: say(term, ' (melalui ' + S.nama_lengkap + ')'), pair: [aId, S.id], extra: { id: bId, beside: S.id } };
         }
 
         // 4. A pasangan dari kerabat sedarah B
@@ -545,7 +545,7 @@
             else if (r.a === 1 && r.b === 1) term = 'ipar';
             else if (r.a === 0 && r.b === 1) term = A.jenis_kelamin === 'L' ? 'ayah tiri' : 'ibu tiri';
             else term = (A.jenis_kelamin === 'L' ? 'suami' : 'istri') + ' dari ' + bloodTerm(r, S, B);
-            return { kind: 'inlaw', term, text: say(term, ' (melalui ' + S.nama_lengkap + ')') };
+            return { kind: 'inlaw', term, text: say(term, ' (melalui ' + S.nama_lengkap + ')'), pair: [S.id, bId], extra: { id: aId, beside: S.id } };
         }
 
         return {
@@ -554,10 +554,94 @@
         };
     }
 
+
+    /* ---------------- Silsilah pertemuan dua orang ---------------- */
+    /**
+     * Bagan titik temu: leluhur bersama di atas, turun lewat orang tua masing-masing sampai kedua orang.
+     * Untuk ipar/mertua/menantu, yang digambar adalah hubungan sedarah yang mendasarinya,
+     * dengan pasangannya diletakkan di samping.
+     * Node: { id, person, guests: [{person, tahun, branch}], children, branch: 'a'|'b'|'both' }
+     * Mengembalikan { root, kind, commonIds } atau null jika tidak ada hubungan sedarah.
+     */
+    function buildMeetingChart(idx, aId, bId) {
+        const r = describeRelation(idx, aId, bId);
+        let pair;
+        let extra = null;
+        if (r.kind === 'blood') pair = [aId, bId];
+        else if (r.kind === 'inlaw' && r.pair) { pair = r.pair; extra = r.extra; }
+        else return null;
+
+        const x = pair[0];
+        const y = pair[1];
+        const rel = bloodRelation(idx, x, y);
+        if (!rel) return null;
+        const c = rel.ancestor;
+        const people = idx.people;
+        const dx = ancestorDepths(idx, x);
+        const dy = ancestorDepths(idx, y);
+
+        // jalur dari leluhur c turun ke orang 'from'
+        function pathDown(from) {
+            const chain = [from];
+            let cur = from;
+            while (cur !== c) {
+                const need = ancestorDepths(idx, cur).get(c) - 1;
+                const pp = people.get(cur);
+                const next = [pp.id_ayah, pp.id_ibu].filter(Boolean).find((par) => ancestorDepths(idx, par).get(c) === need);
+                if (next === undefined) break;
+                chain.push(next);
+                cur = next;
+            }
+            return chain.reverse();
+        }
+
+        const nodes = new Map();
+        const getNode = (id) => {
+            if (!nodes.has(id)) nodes.set(id, { id, person: people.get(id), guests: [], children: [], branch: null });
+            return nodes.get(id);
+        };
+        const addGuest = (node, gid, branch) => {
+            if (gid === node.id || node.guests.some((g) => g.person.id === gid)) return;
+            const sp = (idx.spouses.get(node.id) || []).find((z) => z.id === gid);
+            node.guests.push({ person: people.get(gid), tahun: sp ? sp.marriage.tahun : null, branch });
+        };
+
+        const root = getNode(c);
+        root.branch = 'both';
+        // leluhur bersama lain yang merupakan pasangan c (mis. kakek & nenek) ikut ditampilkan
+        const commonIds = [c];
+        const spouseIds = new Set((idx.spouses.get(c) || []).map((z) => z.id));
+        dx.forEach((d, id) => {
+            if (id !== c && dy.has(id) && d === rel.a && dy.get(id) === rel.b && spouseIds.has(id)) {
+                addGuest(root, id, 'both');
+                commonIds.push(id);
+            }
+        });
+
+        [[x, 'a'], [y, 'b']].forEach((pr) => {
+            const chain = pathDown(pr[0]);
+            chain.forEach((id, i) => {
+                const n = getNode(id);
+                if (!n.branch) n.branch = pr[1];
+                if (i + 1 < chain.length) {
+                    const child = getNode(chain[i + 1]);
+                    if (n.children.indexOf(child) < 0) n.children.push(child);
+                    const ch = people.get(chain[i + 1]);
+                    const other = ch.id_ayah === id ? ch.id_ibu : ch.id_ayah; // orang tua satunya
+                    if (other) addGuest(n, other, pr[1]);
+                }
+            });
+        });
+        if (extra) addGuest(getNode(extra.beside), extra.id, getNode(extra.beside).branch);
+
+        nodes.forEach((n) => n.children.sort((p, q) => byBirth(p.person, q.person)));
+        return { root, kind: r.kind, commonIds };
+    }
+
     return {
         buildIndex, displayName, ageOf, yearsLabel, personLabel,
         parentsOf, siblingsOf, getRelatives, descendantIds, suggestAnakKe,
         buildDescendantTree, buildAncestorTree, buildFocalChart, fullSiblings,
-        computeStats, dataQuality, searchPeople, describeRelation, fold,
+        computeStats, dataQuality, searchPeople, describeRelation, buildMeetingChart, fold,
     };
 });

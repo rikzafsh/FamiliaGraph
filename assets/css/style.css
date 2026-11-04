@@ -411,3 +411,12 @@ li.collapsed > .branch-toggle .chev { transform: rotate(-90deg); }
 .kids-pick { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; background: var(--surface-2); }
 .kids-pick p { margin: 0 0 6px; font-size: .9rem; font-weight: 600; }
 .kids-pick .check { margin: 2px 0; }
+
+/* ---------- Silsilah pertemuan (menu Hubungan) ---------- */
+.rel-meet { margin-top: 14px; }
+.rel-meet h2 { font-size: 1.05rem; margin-bottom: 4px; }
+.rel-tree-wrap { display: flex; overflow-x: auto; padding: 18px 8px 8px; margin-top: 8px; }
+.rel-tree-wrap .tree { margin: 0 auto; width: max-content; }
+.rel-tree-wrap.no-photos .person-card .avatar { display: none; }
+.rel-tree-wrap.no-photos .person-card, .rel-tree-wrap.no-photos .person-card.guest { min-height: 0; width: 140px; padding: 10px 8px; }
+.rel-tree-wrap .person-card.focus { animation: none; }

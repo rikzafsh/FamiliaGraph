@@ -371,7 +371,46 @@
             <div class="rel-line">${pbox(A)}
                 ${r.term ? `<span class="rel-arrow" aria-hidden="true">→</span><span class="rel-term">${esc(r.term)}</span><span class="rel-arrow" aria-hidden="true">→</span>` : '<span class="rel-arrow">⋯</span>'}
                 ${pbox(B)}</div>
-            <p class="rel-sentence">${esc(r.text)}</p></div>`;
+            <p class="rel-sentence">${esc(r.text)}</p></div>${meetingChartHtml(Number(a), Number(b))}`;
+        layoutConnectors($('.rel-tree-wrap', box)); // garis dihitung setelah kartu terpasang & terlihat
+    }
+
+    // Silsilah pertemuan: leluhur bersama di atas -> orang tua masing-masing -> kedua orang
+    function meetingChartHtml(aId, bId) {
+        const m = FG.buildMeetingChart(S.idx, aId, bId);
+        if (!m) return '';
+
+        const label = (p, branch) => {
+            if (p.id === aId) return 'Orang pertama';
+            if (p.id === bId) return 'Orang kedua';
+            if (branch === 'both') {
+                if (m.kind !== 'blood') return 'leluhur bersama';
+                const t = (FG.describeRelation(S.idx, p.id, aId).term || '').replace(/^anak .*/, 'anak');
+                return t ? t + ' bersama' : 'leluhur bersama';
+            }
+            const t = FG.describeRelation(S.idx, p.id, branch === 'b' ? bId : aId).term || '';
+            return t.indexOf('anak ') === 0 ? 'anak' : t;
+        };
+        const card = (p, branch, opts) => cardHtml(p, Object.assign({ via: label(p, branch), focus: p.id === aId || p.id === bId }, opts));
+
+        function nodeHtml(n) {
+            const isEnd = n.id === aId || n.id === bId;
+            const guests = n.guests.map((g) =>
+                `<span class="marriage-mark" title="Orang tua${g.tahun ? ' · menikah ' + g.tahun : ''}">⚭${g.tahun ? `<small>${g.tahun}</small>` : ''}</span>` +
+                card(g.person, g.branch, { guest: true }));
+            return `<li><div class="couple">${card(n.person, n.branch, { host: true })}${guests.join('')}</div>
+                ${n.children.length ? `<ul class="dn">${n.children.map(nodeHtml).join('')}</ul>` : ''}</li>`;
+        }
+
+        const commons = m.commonIds.map((id) => esc(person(id).nama_lengkap));
+        const intro = m.kind === 'blood'
+            ? `Keduanya bertemu pada leluhur bersama: <strong>${commons.join(' &amp; ')}</strong>.`
+            : 'Hubungan ini melalui kerabat sedarah berikut; pasangannya diletakkan di sampingnya.';
+        return `<div class="card rel-meet">
+            <h2>Silsilah pertemuan</h2>
+            <p class="muted small">${intro}</p>
+            <div class="rel-tree-wrap${T.hidePhotos ? ' no-photos' : ''}"><div class="tree forest-item"><ul>${nodeHtml(m.root)}</ul></div></div>
+        </div>`;
     }
 
     /* ============================================================
@@ -411,6 +450,7 @@
         const cls = ['person-card', 'g-' + p.jenis_kelamin];
         if (!p.masih_hidup) cls.push('deceased');
         if (o.guest) cls.push('guest');
+        if (o.focus) cls.push('focus');
         const years = FG.yearsLabel(p);
         const age = p.masih_hidup ? FG.ageOf(p) : null;
         return `<button type="button" class="${cls.join(' ')}" data-action="detail" data-id="${p.id}" data-pid="${p.id}"${o.host ? ' data-host="1"' : ''}
@@ -538,8 +578,8 @@
 
     /* Hitung posisi konektor: garis turun ke anak harus tepat di tengah KARTU anak itu
        (bukan di tengah pasangannya). Diukur dari tata letak sebenarnya. */
-    function layoutConnectors() {
-        const canvas = $('#tree-canvas');
+    function layoutConnectors(container) {
+        const canvas = container && container.nodeType === 1 ? container : $('#tree-canvas');
         if (!canvas || !canvas.offsetWidth) return;
         $$('li', canvas).forEach((li) => {
             const host = $(':scope > .couple > .person-card[data-host]', li);
