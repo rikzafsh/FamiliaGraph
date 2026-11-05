@@ -420,3 +420,22 @@ li.collapsed > .branch-toggle .chev { transform: rotate(-90deg); }
 .rel-tree-wrap.no-photos .person-card .avatar { display: none; }
 .rel-tree-wrap.no-photos .person-card, .rel-tree-wrap.no-photos .person-card.guest { min-height: 0; width: 140px; padding: 10px 8px; }
 .rel-tree-wrap .person-card.focus { animation: none; }
+
+/* ---------- Kotak pilih-orang dengan pencarian langsung ---------- */
+.combo-native { display: none !important; }
+.combo { position: relative; flex: 1 1 240px; min-width: 0; width: 100%; }
+.field-inline .combo { width: 280px; flex: none; }
+.combo-input { width: 100%; padding-right: 34px; text-overflow: ellipsis; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
+.combo-clear { position: absolute; right: 28px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1.15rem; line-height: 1; cursor: pointer; }
+.combo-clear:hover { background: var(--surface-2); color: var(--text); }
+.combo-list { position: absolute; z-index: 60; top: calc(100% + 4px); left: 0; right: 0; margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-lg); max-height: 300px; overflow-y: auto; min-width: 220px; }
+.combo-list li { padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: .94rem; }
+.combo-list li.active, .combo-list li:hover { background: var(--brand-soft); }
+.combo-list li[aria-selected="true"] { font-weight: 700; color: var(--brand); }
+.combo-list li.combo-none { color: var(--muted); cursor: default; font-size: .86rem; }
+.combo-list li.combo-none:hover { background: transparent; }
+.combo-list mark { background: color-mix(in srgb, var(--focus) 55%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+@media (max-width: 720px) {
+    .field-inline .combo { width: 100%; }
+    .combo-input { font-size: 16px; } /* mencegah iOS memperbesar halaman saat mengetik */
+}

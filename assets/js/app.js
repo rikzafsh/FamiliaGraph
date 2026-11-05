@@ -178,6 +178,7 @@
         if (route === 'hubungan' && S.loaded) {
             if (params.a) $('#rel-a').value = params.a;
             if (params.b) $('#rel-b').value = params.b;
+            syncCombos();
             renderRelation();
         }
         if (routeChanged) window.scrollTo(0, 0);
@@ -340,7 +341,7 @@
     }
     function optionsHtml(list, placeholder) {
         return (placeholder ? `<option value="">${esc(placeholder)}</option>` : '') +
-            list.map((p) => `<option value="${p.id}">${esc(FG.personLabel(p))}</option>`).join('');
+            list.map((p) => `<option value="${p.id}" data-s="${esc(FG.fold(FG.personLabel(p) + ' ' + (p.nama_panggilan || '')))}">${esc(FG.personLabel(p))}</option>`).join('');
     }
     function fillSelects() {
         const list = sortedPeople();
@@ -353,6 +354,185 @@
             el.innerHTML = optionsHtml(list, '— pilih orang —');
             if (cur && S.idx.people.has(Number(cur))) el.value = cur;
         });
+        syncCombos();
+    }
+
+    /* ---------------- Kotak pilih-orang dengan pencarian langsung ---------------- */
+    /**
+     * Mengubah <select> menjadi kotak pencarian: ketik bagian nama mana pun (tidak harus dari awal),
+     * beberapa kata boleh urutan bebas ("santoso budi"). <select> asli tetap ada (tersembunyi) sebagai
+     * sumber data & nilai, sehingga kode lain tetap memakai .value dan event "change".
+     */
+    function enhanceCombo(sel, opts) {
+        if (sel._combo) return sel._combo;
+        const o = Object.assign({ placeholder: 'Ketik nama untuk mencari…', showEmpty: false }, opts || {});
+        const wrap = document.createElement('div');
+        wrap.className = 'combo';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.id = sel.id + '-combo';
+        input.className = 'combo-input';
+        input.autocomplete = 'off';
+        input.spellcheck = false;
+        input.placeholder = o.placeholder;
+        input.setAttribute('role', 'combobox');
+        input.setAttribute('aria-autocomplete', 'list');
+        input.setAttribute('aria-expanded', 'false');
+        input.setAttribute('aria-label', sel.getAttribute('aria-label') || (sel.closest('label') ? sel.closest('label').textContent.trim() : 'Pilih orang'));
+        const clear = document.createElement('button');
+        clear.type = 'button';
+        clear.className = 'combo-clear';
+        clear.setAttribute('aria-label', 'Kosongkan pilihan');
+        clear.textContent = '×';
+        clear.hidden = true;
+        const list = document.createElement('ul');
+        list.className = 'combo-list';
+        list.id = sel.id + '-list';
+        list.setAttribute('role', 'listbox');
+        list.hidden = true;
+        input.setAttribute('aria-controls', list.id);
+
+        sel.classList.add('combo-native');
+        sel.tabIndex = -1;
+        sel.setAttribute('aria-hidden', 'true');
+        sel.parentNode.insertBefore(wrap, sel.nextSibling);
+        wrap.append(input, clear, list);
+        const lbl = sel.closest('label');
+        if (lbl) lbl.htmlFor = input.id; // klik pada teks label memfokuskan kotak pencarian
+
+        let items = [];
+        let active = -1;
+        let isOpen = false;
+        const MAX = 80;
+
+        const optionsOf = () => Array.from(sel.options).map((x) => ({ value: x.value, text: x.text, key: x.dataset.s || FG.fold(x.text) }));
+        const tokens = (q) => FG.fold(q).trim().split(/\s+/).filter(Boolean);
+
+        function filter(q) {
+            const all = optionsOf();
+            const toks = tokens(q);
+            if (!toks.length) return o.showEmpty ? all : all.filter((x) => x.value !== '');
+            const hits = [];
+            all.forEach((x) => {
+                if (x.value === '') return;
+                if (!toks.every((t) => x.key.indexOf(t) >= 0)) return;
+                const words = x.key.split(/[\s().,-]+/);
+                // kata yang diawali kata kunci diutamakan, lalu yang sekadar mengandung
+                hits.push({ x, score: toks.every((t) => words.some((w) => w.indexOf(t) === 0)) ? 0 : 1 });
+            });
+            hits.sort((a, b) => a.score - b.score);
+            return hits.map((h) => h.x);
+        }
+
+        function highlight(text, toks) {
+            const f = FG.fold(text);
+            if (!toks.length || f.length !== text.length) return esc(text);
+            const m = new Array(text.length).fill(false);
+            toks.forEach((t) => {
+                let i = f.indexOf(t);
+                while (i >= 0) { for (let k = i; k < i + t.length; k++) m[k] = true; i = f.indexOf(t, i + t.length); }
+            });
+            let out = '';
+            let on = false;
+            for (let k = 0; k < text.length; k++) {
+                if (m[k] && !on) { out += '<mark>'; on = true; }
+                if (!m[k] && on) { out += '</mark>'; on = false; }
+                out += esc(text.charAt(k));
+            }
+            return on ? out + '</mark>' : out;
+        }
+
+        function displayText() {
+            const x = sel.options[sel.selectedIndex];
+            if (!x) return '';
+            return x.value === '' && !o.showEmpty ? '' : x.text;
+        }
+
+        function paint(q) {
+            const found = filter(q);
+            const toks = tokens(q);
+            items = found.slice(0, MAX);
+            if (!items.length) {
+                list.innerHTML = '<li class="combo-none" role="presentation">Tidak ditemukan — coba kata lain dari nama</li>';
+                active = -1;
+                return;
+            }
+            list.innerHTML = items.map((x, i) =>
+                `<li role="option" id="${list.id}-${i}" data-v="${esc(x.value)}" aria-selected="${x.value === sel.value}">${highlight(x.text, toks)}</li>`
+            ).join('') + (found.length > MAX ? `<li class="combo-none" role="presentation">+${found.length - MAX} lainnya — ketik lebih spesifik</li>` : '');
+            const cur = items.findIndex((x) => x.value === sel.value);
+            setActive(toks.length ? 0 : Math.max(cur, 0));
+        }
+
+        function setActive(i) {
+            active = i;
+            $$('li[role=option]', list).forEach((li, k) => li.classList.toggle('active', k === i));
+            if (i >= 0) {
+                input.setAttribute('aria-activedescendant', `${list.id}-${i}`);
+                const li = list.children[i];
+                if (li && li.scrollIntoView) li.scrollIntoView({ block: 'nearest' });
+            } else input.removeAttribute('aria-activedescendant');
+        }
+
+        function openList(q) {
+            paint(q);
+            list.hidden = false;
+            isOpen = true;
+            input.setAttribute('aria-expanded', 'true');
+        }
+        function closeList(revert) {
+            list.hidden = true;
+            isOpen = false;
+            input.setAttribute('aria-expanded', 'false');
+            input.removeAttribute('aria-activedescendant');
+            if (revert) input.value = displayText();
+        }
+        function pick(value) {
+            const changed = sel.value !== value;
+            sel.value = value;
+            sync();
+            closeList(false);
+            if (changed) sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        function sync() {
+            input.value = displayText();
+            clear.hidden = sel.value === '' || sel.options.length === 0;
+        }
+
+        // Blok seluruh teks pilihan agar langsung bisa diganti dengan mengetik (juga saat kotak sudah terfokus)
+        const selectIfUntouched = () => { if (input.value === displayText()) input.select(); };
+        input.addEventListener('focus', () => { selectIfUntouched(); openList(''); });
+        input.addEventListener('click', () => { if (!isOpen) openList(''); selectIfUntouched(); });
+        input.addEventListener('input', () => openList(input.value));
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (!isOpen) { openList(''); return; }
+                if (items.length) setActive((active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length);
+            } else if (e.key === 'Enter') {
+                if (isOpen && items[active]) { e.preventDefault(); pick(items[active].value); }
+            } else if (e.key === 'Escape') {
+                if (isOpen) { e.preventDefault(); e.stopPropagation(); closeList(true); }
+            } else if (e.key === 'Tab') {
+                closeList(true);
+            }
+        });
+        input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) closeList(true); }, 120));
+        list.addEventListener('mousedown', (e) => {
+            const li = e.target.closest('li[role=option]');
+            if (!li) return;
+            e.preventDefault(); // jangan kehilangan fokus sebelum memilih
+            pick(li.dataset.v);
+        });
+        clear.addEventListener('click', () => { pick(''); });
+
+        sel._combo = { sync };
+        sync();
+        return sel._combo;
+    }
+
+    function syncCombos() {
+        $$('select.combo-native').forEach((x) => { if (x._combo) x._combo.sync(); });
     }
 
     /* ---------------- Hubungan ---------------- */
@@ -436,6 +616,7 @@
 
     function syncTreeControls() {
         $('#select-root').value = T.rootId || '';
+        syncCombos();
         const hasRoot = !!T.rootId;
         Object.keys(OPT_IDS).forEach((k) => {
             const b = $('#' + OPT_IDS[k]);
@@ -1507,7 +1688,7 @@
         },
         'view-in-tree': (d) => { closeAllModals(); go('silsilah', treeParams(Number(d.id))); },
         'rel-from': (d) => { closeAllModals(); go('hubungan', { a: d.id }); },
-        'rel-swap': () => { const a = $('#rel-a'), b = $('#rel-b'); const t = a.value; a.value = b.value; b.value = t; renderRelation(); },
+        'rel-swap': () => { const a = $('#rel-a'), b = $('#rel-b'); const t = a.value; a.value = b.value; b.value = t; syncCombos(); renderRelation(); },
         'seed': async () => {
             try { const j = await api(API.seed, { method: 'POST', body: new FormData() }); toast(j.message); await refresh(); }
             catch (err) { toast(err.message, true); }
@@ -1548,6 +1729,9 @@
         setupPersonForm();
         setupTreeInteractions();
         setupTreeSearch();
+        enhanceCombo($('#select-root'), { showEmpty: true, placeholder: 'Ketik nama untuk mencari…' });
+        enhanceCombo($('#rel-a'), { placeholder: 'Ketik nama untuk mencari…' });
+        enhanceCombo($('#rel-b'), { placeholder: 'Ketik nama untuk mencari…' });
         $('#form-pernikahan').addEventListener('submit', submitMarriage);
         $('#form-login').addEventListener('submit', submitLogin);
         $('#form-relatif').addEventListener('submit', submitRelative);
