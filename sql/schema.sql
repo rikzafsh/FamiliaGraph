@@ -1,7 +1,9 @@
 -- =====================================================
--- FamiliaGraph — Skema Database
--- Opsional: aplikasi dapat membuat semua ini otomatis lewat install.php
--- (harus tetap sama dengan includes/schema.php)
+-- FamiliaGraph — Skema Database LENGKAP (versi 2)
+-- Opsional: aplikasi membuat dan memigrasi semua ini otomatis (install.php / saat pertama dibuka).
+-- Aman untuk database lama: hanya CREATE ... IF NOT EXISTS, tidak ada DROP/TRUNCATE.
+-- Pada database yang SUDAH berisi data, tidak perlu menjalankan berkas ini: cukup buka aplikasi
+-- (atau `php tools/migrate.php`) dan kolom/tabel baru ditambahkan otomatis setelah cadangan dibuat.
 -- =====================================================
 
 CREATE DATABASE IF NOT EXISTS silsilah_keluarga
@@ -26,6 +28,8 @@ CREATE TABLE IF NOT EXISTS orang (
   catatan         TEXT              NULL,
   anak_ke         TINYINT UNSIGNED  NULL,
   jenis_kelamin   ENUM('L','P')     NOT NULL,
+  hubungan_ayah   ENUM('kandung','angkat','tiri') NOT NULL DEFAULT 'kandung',
+  hubungan_ibu    ENUM('kandung','angkat','tiri') NOT NULL DEFAULT 'kandung',
   created_at      TIMESTAMP         NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at      TIMESTAMP         NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_orang_ayah FOREIGN KEY (id_ayah) REFERENCES orang(id) ON DELETE SET NULL,
@@ -41,6 +45,8 @@ CREATE TABLE IF NOT EXISTS pernikahan (
   id_istri       INT UNSIGNED NOT NULL,
   tahun_menikah  SMALLINT UNSIGNED NULL,
   catatan        TEXT NULL,
+  status         ENUM('menikah','cerai') NOT NULL DEFAULT 'menikah',
+  tahun_cerai    SMALLINT UNSIGNED NULL,
   created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_pernikahan_suami FOREIGN KEY (id_suami) REFERENCES orang(id) ON DELETE CASCADE,
   CONSTRAINT fk_pernikahan_istri FOREIGN KEY (id_istri) REFERENCES orang(id) ON DELETE CASCADE,
@@ -54,4 +60,27 @@ CREATE TABLE IF NOT EXISTS pengguna (
   password_hash  VARCHAR(255) NOT NULL,
   created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uniq_username (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Pengaturan internal (versi skema dicatat otomatis oleh aplikasi; jangan diisi manual)
+CREATE TABLE IF NOT EXISTS pengaturan (
+  kunci VARCHAR(50) NOT NULL PRIMARY KEY,
+  nilai TEXT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Riwayat perubahan (untuk Urungkan)
+CREATE TABLE IF NOT EXISTS riwayat (
+  id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  waktu       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  kelompok    VARCHAR(40) NOT NULL,
+  pengguna    VARCHAR(50) NULL,
+  aksi        VARCHAR(20) NOT NULL,
+  entitas     VARCHAR(20) NOT NULL,
+  id_entitas  INT UNSIGNED NULL,
+  ringkasan   VARCHAR(255) NOT NULL,
+  sebelum     MEDIUMTEXT NULL,
+  sesudah     MEDIUMTEXT NULL,
+  diurungkan  TINYINT NOT NULL DEFAULT 0,
+  INDEX idx_riwayat_kelompok (kelompok),
+  INDEX idx_riwayat_waktu (waktu)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

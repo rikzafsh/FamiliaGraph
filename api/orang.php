@@ -1,28 +1,35 @@
 <?php
 require_once __DIR__ . '/../includes/bootstrap.php';
-apiBoot();
 
-$action = $_GET['action'] ?? '';
+function orangDispatch(): void
+{
+    $action = $_GET['action'] ?? '';
 
-switch ($action) {
-    case 'get':
-        requireRead();
-        getOrang();
-        break;
-    case 'save':
-        requireWrite();
-        saveOrang();
-        break;
-    case 'delete':
-        requireWrite();
-        deleteOrang();
-        break;
-    case 'set_parent':
-        requireWrite();
-        setParent();
-        break;
-    default:
-        fail('Aksi tidak dikenal', 400);
+    switch ($action) {
+        case 'get':
+            requireRead();
+            getOrang();
+            break;
+        case 'save':
+            requireWrite();
+            saveOrang();
+            break;
+        case 'delete':
+            requireWrite();
+            deleteOrang();
+            break;
+        case 'set_parent':
+            requireWrite();
+            setParent();
+            break;
+        default:
+            fail('Aksi tidak dikenal', 400);
+    }
+}
+
+if (!defined('FG_SELFTEST')) {
+    apiBoot();
+    orangDispatch();
 }
 
 /** Ambil satu orang (untuk form edit / detail). */
@@ -47,6 +54,16 @@ function intOrNull(string $key): ?int
     return $v === '' ? null : (int) $v;
 }
 
+/** Jenis hubungan anak dengan orang tuanya; nilai tak dikenal menjadi 'kandung'. */
+function hubunganAnak(string $key, ?int $parentId): string
+{
+    if ($parentId === null) {
+        return 'kandung';
+    }
+    $v = (string) ($_POST[$key] ?? 'kandung');
+    return in_array($v, ['kandung', 'angkat', 'tiri'], true) ? $v : 'kandung';
+}
+
 /** Simpan (tambah/ubah) orang. Dikirim sebagai multipart/form-data agar bisa membawa foto. */
 function saveOrang(): void
 {
@@ -67,6 +84,8 @@ function saveOrang(): void
     $id_ibu         = intOrNull('id_ibu');
     $anak_ke        = intOrNull('anak_ke');
     $hapus_foto     = (($_POST['hapus_foto'] ?? '0') === '1');
+    $hub_ayah       = hubunganAnak('hubungan_ayah', $id_ayah);
+    $hub_ibu        = hubunganAnak('hubungan_ibu', $id_ibu);
 
     // Seluruh orang dimuat sekali untuk berbagai pengecekan konsistensi.
     $people = [];
@@ -102,13 +121,14 @@ function saveOrang(): void
     if ($tahun_lahir !== null && $tahun_wafat !== null && $tahun_wafat < $tahun_lahir) {
         $errors[] = 'Tahun wafat tidak boleh sebelum tahun lahir';
     }
+    if ($id_ayah !== null && $id_ayah === $id_ibu) {
+        $errors[] = 'Ayah dan ibu tidak boleh orang yang sama';
+    }
 
-    // Orang tua: jenis kelamin sesuai, bukan diri sendiri / keturunan sendiri, usia masuk akal
+    // Orang tua: bukan diri sendiri / keturunan sendiri, usia masuk akal.
+    // Jenis kelamin orang tua tidak dibatasi (mendukung orang tua sesama jenis).
     $keturunan = $id > 0 ? descendantIds($people, $id) : [];
-    $parents = [
-        ['Ayah', $id_ayah, 'L', 'laki-laki'],
-        ['Ibu',  $id_ibu,  'P', 'perempuan'],
-    ];
+    $parents = [['Ayah', $id_ayah], ['Ibu', $id_ibu]];
     foreach ($parents as $pp) {
         $label = $pp[0];
         $pid   = $pp[1];
@@ -127,44 +147,20 @@ function saveOrang(): void
             $errors[] = $label . ' yang dipilih (' . $people[$pid]['nama_lengkap'] . ') adalah keturunan orang ini sendiri';
             continue;
         }
-        if ($people[$pid]['jenis_kelamin'] !== $pp[2]) {
-            $errors[] = "$label yang dipilih harus berjenis kelamin " . $pp[3];
-        }
         $lahirOrtu = $people[$pid]['tahun_lahir'];
         if ($tahun_lahir !== null && $lahirOrtu !== null && (int) $lahirOrtu >= $tahun_lahir) {
             $errors[] = "Tahun lahir $label (" . (int) $lahirOrtu . ') harus lebih awal dari tahun lahir anaknya';
         }
     }
 
-    // Saat mengedit: perubahan jenis kelamin / tahun lahir tidak boleh merusak relasi yang sudah ada
-    if ($id > 0 && empty($errors)) {
-        $lama = $people[$id];
-
-        if ($lama['jenis_kelamin'] !== $jenis_kelamin) {
-            $stmt = $pdo->prepare('SELECT COUNT(*) FROM orang WHERE id_ayah = ?');
-            $stmt->execute([$id]);
-            $jadiAyah = (int) $stmt->fetchColumn() > 0;
-            $stmt = $pdo->prepare('SELECT COUNT(*) FROM orang WHERE id_ibu = ?');
-            $stmt->execute([$id]);
-            $jadiIbu = (int) $stmt->fetchColumn() > 0;
-            $stmt = $pdo->prepare('SELECT COUNT(*) FROM pernikahan WHERE id_suami = ? OR id_istri = ?');
-            $stmt->execute([$id, $id]);
-            $menikah = (int) $stmt->fetchColumn() > 0;
-
-            if ($jadiAyah || $jadiIbu || $menikah) {
-                $errors[] = 'Jenis kelamin tidak dapat diubah karena orang ini sudah tercatat sebagai orang tua atau pasangan. '
-                          . 'Ubah atau hapus relasi tersebut terlebih dahulu.';
-            }
-        }
-
-        if ($tahun_lahir !== null) {
-            $stmt = $pdo->prepare('SELECT nama_lengkap, tahun_lahir FROM orang WHERE (id_ayah = ? OR id_ibu = ?) AND tahun_lahir IS NOT NULL AND tahun_lahir <= ?');
-            $stmt->execute([$id, $id, $tahun_lahir]);
-            $anakTuaan = $stmt->fetch();
-            if ($anakTuaan) {
-                $errors[] = 'Tahun lahir tidak masuk akal: anaknya, ' . $anakTuaan['nama_lengkap']
-                          . ', tercatat lahir tahun ' . (int) $anakTuaan['tahun_lahir'];
-            }
+    // Saat mengedit: perubahan tahun lahir tidak boleh membuat anaknya lahir lebih awal dari orang tuanya
+    if ($id > 0 && empty($errors) && $tahun_lahir !== null) {
+        $stmt = $pdo->prepare('SELECT nama_lengkap, tahun_lahir FROM orang WHERE (id_ayah = ? OR id_ibu = ?) AND tahun_lahir IS NOT NULL AND tahun_lahir <= ?');
+        $stmt->execute([$id, $id, $tahun_lahir]);
+        $anakTuaan = $stmt->fetch();
+        if ($anakTuaan) {
+            $errors[] = 'Tahun lahir tidak masuk akal: anaknya, ' . $anakTuaan['nama_lengkap']
+                      . ', tercatat lahir tahun ' . (int) $anakTuaan['tahun_lahir'];
         }
     }
 
@@ -181,31 +177,32 @@ function saveOrang(): void
         }
     }
 
-    $fotoLamaDihapus = null;
+    $sebelum = $id > 0 ? snapOrang($pdo, $id) : null;
     try {
         if ($id > 0) {
             $stmt = $pdo->prepare('SELECT foto FROM orang WHERE id = ?');
             $stmt->execute([$id]);
             $fotoLama = $stmt->fetchColumn() ?: null;
 
+            // Berkas foto lama sengaja TIDAK dihapus di sini agar perubahan ini bisa diurungkan.
             $foto = $fotoLama;
             if ($fotoBaru !== null) {
-                $foto            = $fotoBaru;
-                $fotoLamaDihapus = $fotoLama;
+                $foto = $fotoBaru;
             } elseif ($hapus_foto && $fotoLama) {
-                $foto            = null;
-                $fotoLamaDihapus = $fotoLama;
+                $foto = null;
             }
 
             $pdo->prepare(
                 'UPDATE orang SET
                     nama_lengkap = ?, nama_panggilan = ?, tahun_lahir = ?, tahun_wafat = ?, masih_hidup = ?,
                     gelar_depan = ?, gelar_belakang = ?, alamat = ?, id_ayah = ?, id_ibu = ?,
+                    hubungan_ayah = ?, hubungan_ibu = ?,
                     foto = ?, catatan = ?, anak_ke = ?, jenis_kelamin = ?
                  WHERE id = ?'
             )->execute([
                 $nama_lengkap, $nama_panggilan ?: null, $tahun_lahir, $tahun_wafat, $masih_hidup,
                 $gelar_depan ?: null, $gelar_belakang ?: null, $alamat ?: null, $id_ayah, $id_ibu,
+                $hub_ayah, $hub_ibu,
                 $foto, $catatan ?: null, $anak_ke, $jenis_kelamin, $id,
             ]);
             $savedId = $id;
@@ -214,11 +211,12 @@ function saveOrang(): void
             $pdo->prepare(
                 'INSERT INTO orang
                     (nama_lengkap, nama_panggilan, tahun_lahir, tahun_wafat, masih_hidup,
-                     gelar_depan, gelar_belakang, alamat, id_ayah, id_ibu, foto, catatan, anak_ke, jenis_kelamin)
-                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+                     gelar_depan, gelar_belakang, alamat, id_ayah, id_ibu, hubungan_ayah, hubungan_ibu,
+                     foto, catatan, anak_ke, jenis_kelamin)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
             )->execute([
                 $nama_lengkap, $nama_panggilan ?: null, $tahun_lahir, $tahun_wafat, $masih_hidup,
-                $gelar_depan ?: null, $gelar_belakang ?: null, $alamat ?: null, $id_ayah, $id_ibu,
+                $gelar_depan ?: null, $gelar_belakang ?: null, $alamat ?: null, $id_ayah, $id_ibu, $hub_ayah, $hub_ibu,
                 $fotoBaru, $catatan ?: null, $anak_ke, $jenis_kelamin,
             ]);
             $savedId = (int) $pdo->lastInsertId();
@@ -229,14 +227,19 @@ function saveOrang(): void
         throw $e;
     }
 
-    safeUnlink($fotoLamaDihapus);
+    $sesudah = snapOrang($pdo, $savedId);
+    if ($id === 0) {
+        auditLog($pdo, 'tambah', 'orang', $savedId, 'Menambah ' . $nama_lengkap, null, $sesudah);
+    } elseif (!sameSnap($sebelum, $sesudah)) {
+        auditLog($pdo, 'ubah', 'orang', $savedId, 'Mengubah data ' . $nama_lengkap, $sebelum, $sesudah);
+    }
 
     jsonResponse(['success' => true, 'message' => $message, 'id' => $savedId]);
 }
 
 /**
  * Tautkan (atau lepaskan) ayah/ibu seseorang tanpa mengubah data lainnya.
- * POST: id (anak), role ('ayah' | 'ibu'), parent_id (kosong = lepaskan)
+ * POST: id (anak), role ('ayah' | 'ibu'), parent_id (kosong = lepaskan), hubungan ('kandung'|'angkat'|'tiri')
  */
 function setParent(): void
 {
@@ -244,6 +247,10 @@ function setParent(): void
     $id   = (int) ($_POST['id'] ?? 0);
     $role = (string) ($_POST['role'] ?? '');
     $pid  = (int) ($_POST['parent_id'] ?? 0);
+    $hub  = (string) ($_POST['hubungan'] ?? 'kandung');
+    if (!in_array($hub, ['kandung', 'angkat', 'tiri'], true)) {
+        $hub = 'kandung';
+    }
 
     if (!in_array($role, ['ayah', 'ibu'], true)) {
         fail('Peran orang tua tidak valid');
@@ -258,8 +265,8 @@ function setParent(): void
     }
 
     if ($pid > 0) {
-        $label  = $role === 'ayah' ? 'Ayah' : 'Ibu';
-        $gender = $role === 'ayah' ? 'L' : 'P';
+        $label    = $role === 'ayah' ? 'Ayah' : 'Ibu';
+        $slotLain = $role === 'ayah' ? 'id_ibu' : 'id_ayah';
 
         if (!isset($people[$pid])) {
             fail("Data $label yang dipilih tidak ditemukan");
@@ -270,18 +277,30 @@ function setParent(): void
         if (in_array($pid, descendantIds($people, $id), true)) {
             fail($label . ' yang dipilih (' . $people[$pid]['nama_lengkap'] . ') adalah keturunan orang ini sendiri');
         }
-        if ($people[$pid]['jenis_kelamin'] !== $gender) {
-            fail("$label harus berjenis kelamin " . ($gender === 'L' ? 'laki-laki' : 'perempuan'));
+        if ($people[$id][$slotLain] !== null && (int) $people[$id][$slotLain] === $pid) {
+            fail('Ayah dan ibu tidak boleh orang yang sama');
         }
-        $lahirOrtu  = $people[$pid]['tahun_lahir'];
-        $lahirAnak  = $people[$id]['tahun_lahir'];
+        $lahirOrtu = $people[$pid]['tahun_lahir'];
+        $lahirAnak = $people[$id]['tahun_lahir'];
         if ($lahirOrtu !== null && $lahirAnak !== null && (int) $lahirOrtu >= (int) $lahirAnak) {
             fail("Tahun lahir $label (" . (int) $lahirOrtu . ') harus lebih awal dari tahun lahir anaknya (' . (int) $lahirAnak . ')');
         }
     }
 
-    $column = $role === 'ayah' ? 'id_ayah' : 'id_ibu'; // daftar putih, bukan input pengguna
-    $pdo->prepare("UPDATE orang SET $column = ? WHERE id = ?")->execute([$pid > 0 ? $pid : null, $id]);
+    $sebelum = snapOrang($pdo, $id);
+    $kolom   = $role === 'ayah' ? 'id_ayah' : 'id_ibu';          // daftar putih, bukan input pengguna
+    $kolomH  = $role === 'ayah' ? 'hubungan_ayah' : 'hubungan_ibu';
+    $pdo->prepare("UPDATE orang SET $kolom = ?, $kolomH = ? WHERE id = ?")
+        ->execute([$pid > 0 ? $pid : null, $pid > 0 ? $hub : 'kandung', $id]);
+
+    $sesudah = snapOrang($pdo, $id);
+    if (!sameSnap($sebelum, $sesudah)) {
+        $nama    = $people[$id]['nama_lengkap'];
+        $ringkas = $pid > 0
+            ? 'Menautkan ' . $people[$pid]['nama_lengkap'] . ' sebagai ' . $role . ' dari ' . $nama
+            : 'Melepas ' . $role . ' dari ' . $nama;
+        auditLog($pdo, 'ubah', 'orang', $id, $ringkas, $sebelum, $sesudah);
+    }
 
     jsonResponse(['success' => true, 'message' => $pid > 0 ? 'Orang tua berhasil ditautkan' : 'Orang tua berhasil dilepas']);
 }
@@ -328,19 +347,19 @@ function handleFotoUpload(array $file): array
 
 /**
  * Hapus orang. Relasi dibersihkan secara eksplisit (anak dilepas dari orang tua,
- * pernikahan terkait dihapus) agar tidak bergantung pada pengaturan foreign key.
+ * pernikahan terkait dihapus). Snapshot lengkap dicatat di riwayat sehingga bisa diurungkan;
+ * berkas foto tidak dihapus (pembersihan dilakukan lewat menu Riwayat).
  */
 function deleteOrang(): void
 {
     $pdo = db();
     $id  = (int) ($_POST['id'] ?? 0);
 
-    $stmt = $pdo->prepare('SELECT foto FROM orang WHERE id = ?');
-    $stmt->execute([$id]);
-    $row = $stmt->fetch();
-    if (!$row) {
+    $snap = snapDeleteOrang($pdo, $id);
+    if ($snap['orang'] === null) {
         fail('Data tidak ditemukan', 404);
     }
+    $nama = $snap['orang']['nama_lengkap'];
 
     $pdo->beginTransaction();
     try {
@@ -358,6 +377,6 @@ function deleteOrang(): void
         throw $e;
     }
 
-    safeUnlink($row['foto'] ?: null);
+    auditLog($pdo, 'hapus', 'orang', $id, 'Menghapus ' . $nama, $snap, null);
     jsonResponse(['success' => true, 'message' => 'Data berhasil dihapus']);
 }

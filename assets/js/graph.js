@@ -36,7 +36,16 @@
             tahun_wafat: numOrNull(r.tahun_wafat),
             anak_ke: numOrNull(r.anak_ke),
             masih_hidup: r.masih_hidup === true || r.masih_hidup === 1 || r.masih_hidup === '1',
+            hubungan_ayah: r.hubungan_ayah === 'angkat' || r.hubungan_ayah === 'tiri' ? r.hubungan_ayah : 'kandung',
+            hubungan_ibu: r.hubungan_ibu === 'angkat' || r.hubungan_ibu === 'tiri' ? r.hubungan_ibu : 'kandung',
         });
+    }
+
+    /** Jenis hubungan anak 'child' dengan orang tuanya 'parentId': 'kandung' | 'angkat' | 'tiri'. */
+    function linkType(child, parentId) {
+        if (child.id_ayah === parentId) return child.hubungan_ayah || 'kandung';
+        if (child.id_ibu === parentId) return child.hubungan_ibu || 'kandung';
+        return 'kandung';
     }
 
     /** Bangun indeks cepat dari daftar orang & pernikahan mentah. */
@@ -69,6 +78,7 @@
             marriages.push({
                 id: Number(m.id), suami: s, istri: i,
                 tahun: numOrNull(m.tahun_menikah), catatan: m.catatan || null,
+                status: m.status === 'cerai' ? 'cerai' : 'menikah', tahunCerai: numOrNull(m.tahun_cerai),
             });
         });
         marriages.sort((a, b) => {
@@ -140,6 +150,7 @@
             ayah, ibu,
             pasangan: (idx.spouses.get(id) || []).map((s) => ({
                 person: idx.people.get(s.id), tahun: s.marriage.tahun, marriageId: s.marriage.id,
+                status: s.marriage.status, tahunCerai: s.marriage.tahunCerai,
             })),
             anak: (idx.children.get(id) || []).map((c) => idx.people.get(c)),
             saudara: siblingsOf(idx, id),
@@ -209,7 +220,7 @@
                 visited.add(id); nodeIds.add(id); placed.add(id);
                 const spouses = (o.spouses ? spousesOf(id) : []).map((sp) => {
                     placed.add(sp.id);
-                    return { person: people.get(sp.id), tahun_menikah: sp.marriage.tahun, marriageId: sp.marriage.id };
+                    return { person: people.get(sp.id), tahun_menikah: sp.marriage.tahun, marriageId: sp.marriage.id, status: sp.marriage.status, tahun_cerai: sp.marriage.tahunCerai };
                 });
                 const node = { id, person: people.get(id), spouses, skipped: [], children: [], via: null };
                 childList(id).forEach((cid) => {
@@ -239,7 +250,9 @@
             if (hasParents(p.id)) return false;
             const sp = spousesOf(p.id);
             if (sp.length === 0) return true;
-            return p.jenis_kelamin === 'L' && sp.some((x) => !hasParents(x.id));
+            // Dua orang tanpa orang tua yang menikah: yang tercatat sebagai pasangan pertama menjadi akar
+            // (laki-laki pada pasangan L+P, sehingga perilaku data lama tetap sama).
+            return sp.some((x) => !hasParents(x.id) && x.marriage.suami === p.id);
         };
         const rootPeople = Array.from(people.values()).filter(isRoot)
             .sort((a, b) => (a.tahun_lahir != null ? a.tahun_lahir : 9999) - (b.tahun_lahir != null ? b.tahun_lahir : 9999) || a.id - b.id);
@@ -263,7 +276,7 @@
         const seen = new Set();
         const marriageOf = (a, b) => {
             const m = (idx.spouses.get(a) || []).find((x) => x.id === b);
-            return m ? { tahun: m.marriage.tahun } : null;
+            return m ? { tahun: m.marriage.tahun, status: m.marriage.status } : null;
         };
         function rec(pid, depth) {
             const p = idx.people.get(pid);
@@ -375,6 +388,7 @@
             laki,
             perempuan,
             pernikahan: idx.marriages.length,
+            cerai: idx.marriages.filter((m) => m.status === 'cerai').length,
             generasi,
             umurRata: umurN ? Math.round(umurTotal / umurN) : null,
         };
@@ -508,17 +522,30 @@
         if (aId === bId) return { kind: 'self', term: null, text: 'Ini adalah orang yang sama.' };
 
         const say = (term, extra) => A.nama_lengkap + ' adalah ' + term + ' dari ' + B.nama_lengkap + (extra || '') + '.';
+        // suami / istri / pasangan (sesama jenis), dengan awalan "mantan" bila sudah bercerai
+        const spouseWord = (X, Y, m) => (m && m.status === 'cerai' ? 'mantan ' : '')
+            + (X.jenis_kelamin !== Y.jenis_kelamin ? (X.jenis_kelamin === 'L' ? 'suami' : 'istri') : 'pasangan');
+        const ex = (m) => (m && m.status === 'cerai' ? 'mantan ' : '');
 
         // 1. Sedarah
         const rel = bloodRelation(idx, aId, bId);
         if (rel) {
-            const term = bloodTerm(rel, A, B);
+            let term = bloodTerm(rel, A, B);
+            // anak/orang tua angkat atau tiri
+            if (rel.a === 1 && rel.b === 0) {
+                const lt = linkType(A, B.id);
+                if (lt !== 'kandung') term = 'anak ' + lt;
+            } else if (rel.a === 0 && rel.b === 1) {
+                const lt = linkType(B, A.id);
+                if (lt !== 'kandung') term = (A.jenis_kelamin === 'L' ? 'ayah ' : 'ibu ') + lt;
+            }
             return { kind: 'blood', term, text: say(term) };
         }
 
         // 2. Suami / istri
-        if ((idx.spouses.get(aId) || []).some((s) => s.id === bId)) {
-            const term = A.jenis_kelamin === 'L' ? 'suami' : 'istri';
+        const marriageAB = (idx.spouses.get(aId) || []).find((s) => s.id === bId);
+        if (marriageAB) {
+            const term = spouseWord(A, B, marriageAB.marriage);
             return { kind: 'spouse', term, text: say(term) };
         }
 
@@ -528,8 +555,8 @@
             const r = bloodRelation(idx, aId, s.id);
             if (!r) continue;
             let term;
-            if (r.a === 0 && r.b === 1) term = 'mertua';
-            else if (r.a === 1 && r.b === 1) term = 'ipar';
+            if (r.a === 0 && r.b === 1) term = ex(s.marriage) + 'mertua';
+            else if (r.a === 1 && r.b === 1) term = ex(s.marriage) + 'ipar';
             else if (r.a === 1 && r.b === 0) term = 'anak tiri';
             else term = bloodTerm(r, A, S) + ' dari pasangannya';
             return { kind: 'inlaw', term, text: say(term, ' (melalui ' + S.nama_lengkap + ')'), pair: [aId, S.id], extra: { id: bId, beside: S.id } };
@@ -541,10 +568,10 @@
             const r = bloodRelation(idx, s.id, bId);
             if (!r) continue;
             let term;
-            if (r.a === 1 && r.b === 0) term = 'menantu';
-            else if (r.a === 1 && r.b === 1) term = 'ipar';
+            if (r.a === 1 && r.b === 0) term = ex(s.marriage) + 'menantu';
+            else if (r.a === 1 && r.b === 1) term = ex(s.marriage) + 'ipar';
             else if (r.a === 0 && r.b === 1) term = A.jenis_kelamin === 'L' ? 'ayah tiri' : 'ibu tiri';
-            else term = (A.jenis_kelamin === 'L' ? 'suami' : 'istri') + ' dari ' + bloodTerm(r, S, B);
+            else term = spouseWord(A, S, s.marriage) + ' dari ' + bloodTerm(r, S, B);
             return { kind: 'inlaw', term, text: say(term, ' (melalui ' + S.nama_lengkap + ')'), pair: [S.id, bId], extra: { id: aId, beside: S.id } };
         }
 
@@ -554,6 +581,198 @@
         };
     }
 
+
+
+    /* ---------------- Garis suksesi ---------------- */
+    /**
+     * Tiap aturan ditentukan oleh:
+     *   junior   : false = anak tertua lebih dulu (primogeniture), true = anak bungsu lebih dulu (ultimogeniture)
+     *   malePref : laki-laki didahulukan atas perempuan pada saudara sekandung
+     *   heirSex  : jenis kelamin yang berhak menjadi pewaris ('L' | 'P' | 'any')
+     *   linkSex  : jenis kelamin yang boleh MENERUSKAN garis ke keturunannya ('L' | 'P' | 'any')
+     *   kind     : 'tree' (per cabang), 'seniority' (urut usia seluruh keturunan), 'semi' (gabungan agnatik lalu kognatik)
+     */
+    const SUCCESSION_RULES = [
+        { id: 'prim-male', group: 'Primogeniture — anak tertua lebih dulu', label: 'Primogeniture laki-laki saja (agnatik)',
+          kind: 'tree', junior: false, malePref: false, heirSex: 'L', linkSex: 'L',
+          desc: 'Hanya laki-laki yang berhak, dan hanya melalui garis laki-laki. Putra sulung beserta seluruh keturunan laki-lakinya mendahului putra berikutnya. Perempuan dan keturunan melalui perempuan tidak berhak. Contoh: hukum Salic.' },
+        { id: 'prim-pref', group: 'Primogeniture — anak tertua lebih dulu', label: 'Primogeniture preferensi laki-laki',
+          kind: 'tree', junior: false, malePref: true, heirSex: 'any', linkSex: 'any',
+          desc: 'Anak laki-laki didahulukan atas anak perempuan: setiap putra beserta keturunannya mendahului para putri. Perempuan tetap berhak, tetapi baru setelah saudara laki-lakinya. Contoh: aturan lama monarki Inggris sebelum 2013.' },
+        { id: 'prim-abs', group: 'Primogeniture — anak tertua lebih dulu', label: 'Primogeniture absolut (setara)',
+          kind: 'tree', junior: false, malePref: false, heirSex: 'any', linkSex: 'any',
+          desc: 'Anak tertua berhak lebih dulu tanpa memandang jenis kelamin; setiap anak diikuti keturunannya sebelum adiknya. Contoh: Swedia, Belanda, Belgia, dan Inggris modern.' },
+        { id: 'ult-male', group: 'Ultimogeniture — anak bungsu lebih dulu', label: 'Ultimogeniture laki-laki saja',
+          kind: 'tree', junior: true, malePref: false, heirSex: 'L', linkSex: 'L',
+          desc: 'Seperti primogeniture laki-laki saja, tetapi putra bungsu berhak lebih dulu dan perempuan tidak berhak.' },
+        { id: 'ult-pref', group: 'Ultimogeniture — anak bungsu lebih dulu', label: 'Ultimogeniture preferensi laki-laki',
+          kind: 'tree', junior: true, malePref: true, heirSex: 'any', linkSex: 'any',
+          desc: 'Putra bungsu berhak lebih dulu, disusul putra yang lebih tua; para putri baru berhak setelah semua putra beserta keturunannya.' },
+        { id: 'ult-abs', group: 'Ultimogeniture — anak bungsu lebih dulu', label: 'Ultimogeniture absolut (setara)',
+          kind: 'tree', junior: true, malePref: false, heirSex: 'any', linkSex: 'any',
+          desc: 'Anak bungsu berhak lebih dulu tanpa memandang jenis kelamin. Contoh: “Borough English” di Inggris dan ditemukan pada sebagian adat di nusantara.' },
+        { id: 'sen-agn', group: 'Senioritas — yang tertua dari seluruh keturunan', label: 'Senioritas agnatik (laki-laki tertua)',
+          kind: 'seniority', junior: false, malePref: false, heirSex: 'L', linkSex: 'L',
+          desc: 'Laki-laki tertua (menurut usia) dari seluruh garis keturunan laki-laki berhak lebih dulu, tanpa memandang generasi — seorang paman bisa mendahului keponakannya. Contoh: suksesi senioritas pada sebagian dinasti kuno.' },
+        { id: 'sen-cog', group: 'Senioritas — yang tertua dari seluruh keturunan', label: 'Senioritas kognatik (semua keturunan)',
+          kind: 'seniority', junior: false, malePref: false, heirSex: 'any', linkSex: 'any',
+          desc: 'Siapa pun yang paling tua usianya di antara seluruh keturunan berhak lebih dulu, tanpa memandang jenis kelamin maupun generasi.' },
+        { id: 'semi-salic', group: 'Sistem lain', label: 'Semi-Salic (agnatik, lalu kognatik)',
+          kind: 'semi', junior: false, malePref: true, heirSex: 'any', linkSex: 'any',
+          desc: 'Seluruh laki-laki dari garis laki-laki didahulukan (seperti hukum Salic). Perempuan dan keturunannya baru berhak setelah garis laki-laki itu punah.' },
+        { id: 'matri', group: 'Sistem lain', label: 'Primogeniture matrilineal (garis ibu)',
+          kind: 'tree', junior: false, malePref: false, heirSex: 'any', linkSex: 'P',
+          desc: 'Warisan mengikuti garis ibu: anak (laki-laki maupun perempuan) berhak, tetapi hanya anak perempuan yang meneruskan garis kepada keturunannya. Disederhanakan dari adat matrilineal seperti Minangkabau.' },
+    ];
+
+    function ageCmp(a, b, junior) {
+        if (a.tahun_lahir != null && b.tahun_lahir != null && a.tahun_lahir !== b.tahun_lahir) return junior ? b.tahun_lahir - a.tahun_lahir : a.tahun_lahir - b.tahun_lahir;
+        if (a.anak_ke != null && b.anak_ke != null && a.anak_ke !== b.anak_ke) return junior ? b.anak_ke - a.anak_ke : a.anak_ke - b.anak_ke;
+        if (a.tahun_lahir != null && b.tahun_lahir == null) return -1; // tahun lahir tidak diketahui selalu di belakang
+        if (a.tahun_lahir == null && b.tahun_lahir != null) return 1;
+        return a.id - b.id;
+    }
+
+    function ruleById(id) {
+        return SUCCESSION_RULES.find((r) => r.id === id) || SUCCESSION_RULES[0];
+    }
+
+    /**
+     * Hitung garis suksesi dari seorang pemegang (takhta/gelar/warisan).
+     * Yang sudah wafat tidak mewarisi, tetapi keturunannya menggantikan tempatnya (hak representasi).
+     * Mengembalikan { rule, holder, line: [{person, position, path}], excluded: [{person, path, reason}] }.
+     */
+    function computeSuccession(idx, holderId, ruleId, opts) {
+        const o = Object.assign({ includeAdopted: true, includeStep: false }, opts || {});
+        const rule = ruleById(ruleId);
+        const holder = idx.people.get(Number(holderId));
+        if (!holder) return null;
+        const allKids = (id) => (idx.children.get(id) || []).map((c) => idx.people.get(c));
+        const linkOk = (c, parentId) => {
+            const t = linkType(c, parentId);
+            return t === 'kandung' || (t === 'angkat' && o.includeAdopted) || (t === 'tiri' && o.includeStep);
+        };
+        // anak angkat/tiri hanya ikut dihitung sesuai pengaturan
+        const kidsOf = (id) => allKids(id).filter((c) => linkOk(c, id));
+        const sexRank = (p) => (p.jenis_kelamin === 'L' ? 0 : 1);
+        const okHeirFor = (r, c) => r.heirSex === 'any' || c.jenis_kelamin === r.heirSex;
+        const okLinkFor = (r, c) => r.linkSex === 'any' || c.jenis_kelamin === r.linkSex;
+
+        function childCmp(cfg) {
+            return (a, b) => (cfg.malePref ? sexRank(a) - sexRank(b) : 0) || ageCmp(a, b, cfg.junior);
+        }
+
+        // penelusuran per cabang: anak -> (jika hidup) dirinya, lalu keturunannya
+        function treeLine(cfg) {
+            const out = [];
+            const seen = new Set([holder.id]);
+            const cmp = childCmp(cfg);
+            (function walk(id, path) {
+                kidsOf(id).filter((c) => !seen.has(c.id)).sort(cmp).forEach((c) => {
+                    if (seen.has(c.id)) return;
+                    const okHeir = okHeirFor(cfg, c);
+                    const okLink = okLinkFor(cfg, c);
+                    if (!okHeir && !okLink) return;
+                    seen.add(c.id);
+                    const np = path.concat(c.id);
+                    if (okHeir && c.masih_hidup) out.push({ person: c, path: np });
+                    if (okLink) walk(c.id, np);
+                });
+            })(holder.id, []);
+            return out;
+        }
+
+        // senioritas: semua yang memenuhi syarat diurut menurut usia (generasi tidak dipandang)
+        function seniorityLine(cfg) {
+            const out = [];
+            const seen = new Set([holder.id]);
+            (function walk(id, path) {
+                kidsOf(id).forEach((c) => {
+                    if (seen.has(c.id)) return;
+                    const okHeir = okHeirFor(cfg, c);
+                    const okLink = okLinkFor(cfg, c);
+                    if (!okHeir && !okLink) return;
+                    seen.add(c.id);
+                    const np = path.concat(c.id);
+                    if (okHeir && c.masih_hidup) out.push({ person: c, path: np });
+                    if (okLink) walk(c.id, np);
+                });
+            })(holder.id, []);
+            return out.sort((a, b) => ageCmp(a.person, b.person, false) || a.path.length - b.path.length || a.person.id - b.person.id);
+        }
+
+        let line;
+        if (rule.kind === 'seniority') {
+            line = seniorityLine(rule);
+        } else if (rule.kind === 'semi') {
+            const agn = treeLine({ junior: false, malePref: false, heirSex: 'L', linkSex: 'L' });
+            const taken = new Set(agn.map((e) => e.person.id));
+            const rest = treeLine({ junior: false, malePref: true, heirSex: 'any', linkSex: 'any' }).filter((e) => !taken.has(e.person.id));
+            line = agn.concat(rest);
+        } else {
+            line = treeLine(rule);
+        }
+        line.forEach((e, i) => { e.position = i + 1; });
+
+        // yang tidak berhak, beserta alasannya
+        const sexWord = (p) => (p.jenis_kelamin === 'L' ? 'laki-laki' : 'perempuan');
+        const inLine = new Set(line.map((e) => e.person.id));
+        const excluded = [];
+        const seen2 = new Set([holder.id]);
+        (function walk(id, path, linkBlock) {
+            allKids(id).forEach((c) => {
+                if (seen2.has(c.id)) return;
+                seen2.add(c.id);
+                const np = path.concat(c.id);
+                let block = linkBlock;
+                if (!block && !linkOk(c, id)) block = { who: c, type: linkType(c, id) };
+                if (c.masih_hidup && !inLine.has(c.id)) {
+                    // penghalang pertama pada garis keturunan lebih dulu disebut; baru jenis kelamin orangnya sendiri
+                    let reason = 'Tidak memenuhi syarat aturan ini';
+                    const blocker = path.map((pid) => idx.people.get(pid)).find((q) => !okLinkFor(rule, q));
+                    if (block && block.who === c) reason = 'Anak ' + block.type + ' — tidak dihitung pada pengaturan ini';
+                    else if (block) reason = 'Garis keturunan melalui ' + block.who.nama_lengkap + ' (anak ' + block.type + ', tidak dihitung)';
+                    else if (blocker) reason = 'Garis keturunan melalui ' + blocker.nama_lengkap + ' (' + sexWord(blocker) + ')';
+                    else if (!okHeirFor(rule, c)) reason = 'Berjenis kelamin ' + sexWord(c) + ' — tidak berhak pada aturan ini';
+                    excluded.push({ person: c, path: np, reason });
+                }
+                walk(c.id, np, block);
+            });
+        })(holder.id, [], null);
+
+        return { rule, holder, line, excluded };
+    }
+
+    /**
+     * Pohon untuk tampilan bagan suksesi. Node: { id, person, rank|null, reason|null, dead, children }.
+     * includeExcluded=false menyembunyikan cabang yang tidak berhak (kecuali sekadar penghubung ke pewaris).
+     */
+    function buildSuccessionTree(idx, holderId, ruleId, includeExcluded, opts) {
+        const s = computeSuccession(idx, holderId, ruleId, opts);
+        if (!s) return null;
+        const rank = new Map(s.line.map((e) => [e.person.id, e.position]));
+        const why = new Map(s.excluded.map((e) => [e.person.id, e.reason]));
+        const rule = s.rule;
+        const sexRank = (p) => (p.jenis_kelamin === 'L' ? 0 : 1);
+        const cmp = (a, b) => (rule.malePref ? sexRank(a) - sexRank(b) : 0) || ageCmp(a, b, rule.kind === 'seniority' ? false : rule.junior);
+        const seen = new Set();
+        function build(id) {
+            seen.add(id);
+            const p = idx.people.get(id);
+            const kids = (idx.children.get(id) || []).filter((c) => !seen.has(c)).map((c) => idx.people.get(c)).sort(cmp);
+            const children = [];
+            kids.forEach((c) => {
+                if (seen.has(c.id)) return;
+                const n = build(c.id);
+                if (n) children.push(n);
+            });
+            const keep = id === s.holder.id || rank.has(id) || children.length > 0 || (includeExcluded && p.masih_hidup);
+            if (!keep) return null;
+            return { id, person: p, rank: rank.get(id) || null, reason: why.get(id) || null, dead: !p.masih_hidup, children };
+        }
+        const root = build(s.holder.id);
+        return { root, result: s };
+    }
 
     /* ---------------- Silsilah pertemuan dua orang ---------------- */
     /**
@@ -603,7 +822,7 @@
         const addGuest = (node, gid, branch) => {
             if (gid === node.id || node.guests.some((g) => g.person.id === gid)) return;
             const sp = (idx.spouses.get(node.id) || []).find((z) => z.id === gid);
-            node.guests.push({ person: people.get(gid), tahun: sp ? sp.marriage.tahun : null, branch });
+            node.guests.push({ person: people.get(gid), tahun: sp ? sp.marriage.tahun : null, status: sp ? sp.marriage.status : 'menikah', branch });
         };
 
         const root = getNode(c);
@@ -642,6 +861,7 @@
         buildIndex, displayName, ageOf, yearsLabel, personLabel,
         parentsOf, siblingsOf, getRelatives, descendantIds, suggestAnakKe,
         buildDescendantTree, buildAncestorTree, buildFocalChart, fullSiblings,
-        computeStats, dataQuality, searchPeople, describeRelation, buildMeetingChart, fold,
+        computeStats, dataQuality, searchPeople, describeRelation, buildMeetingChart, fold, linkType,
+        successionRules: () => SUCCESSION_RULES, computeSuccession, buildSuccessionTree,
     };
 });

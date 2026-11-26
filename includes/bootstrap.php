@@ -5,6 +5,9 @@
  */
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/response.php';
+require_once __DIR__ . '/backup.php';
+require_once __DIR__ . '/migrate.php';
+require_once __DIR__ . '/audit.php';
 
 date_default_timezone_set(APP_TIMEZONE);
 
@@ -32,8 +35,15 @@ function db(): PDO
     static $pdo = null;
     if ($pdo === null) {
         $pdo = connectDb(true);
+        ensureSchema($pdo); // migrasi otomatis & aman (hanya menambah) jika skema masih versi lama
     }
     return $pdo;
+}
+
+/** Pesan galat jika migrasi otomatis gagal (null = tidak ada masalah). */
+function migrationError(): ?string
+{
+    return isset($GLOBALS['fg_migration_error']) ? (string) $GLOBALS['fg_migration_error'] : null;
 }
 
 /** True jika aplikasi belum siap: database/tabel belum ada atau belum ada akun admin. */
@@ -55,6 +65,12 @@ function needsInstall(): bool
 
 function startSession(): void
 {
+    if (defined('FG_SELFTEST')) { // pengujian CLI: sesi disimulasikan lewat $_SESSION biasa
+        if (!isset($_SESSION) || !is_array($_SESSION)) {
+            $_SESSION = [];
+        }
+        return;
+    }
     if (session_status() === PHP_SESSION_ACTIVE) {
         return;
     }
@@ -159,6 +175,8 @@ function normalizeOrang(array $r): array
     foreach (['id', 'id_ayah', 'id_ibu', 'tahun_lahir', 'tahun_wafat', 'anak_ke'] as $k) {
         $r[$k] = (!isset($r[$k]) || $r[$k] === '') ? null : (int) $r[$k];
     }
+    $r['hubungan_ayah'] = $r['hubungan_ayah'] ?? 'kandung';
+    $r['hubungan_ibu']  = $r['hubungan_ibu'] ?? 'kandung';
     $r['masih_hidup'] = ((int) ($r['masih_hidup'] ?? 1)) === 1;
     $r['foto_url']    = !empty($r['foto']) ? UPLOAD_URL . $r['foto'] : null;
     return $r;
@@ -166,9 +184,10 @@ function normalizeOrang(array $r): array
 
 function normalizePernikahan(array $r): array
 {
-    foreach (['id', 'id_suami', 'id_istri', 'tahun_menikah'] as $k) {
+    foreach (['id', 'id_suami', 'id_istri', 'tahun_menikah', 'tahun_cerai'] as $k) {
         $r[$k] = (!isset($r[$k]) || $r[$k] === '') ? null : (int) $r[$k];
     }
+    $r['status'] = $r['status'] ?? 'menikah';
     return $r;
 }
 

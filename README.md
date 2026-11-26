@@ -78,3 +78,27 @@ uploads/           foto anggota (harus dapat ditulis server)
 ## Batasan saat ini
 - Satu peran (admin). Belum ada multi-pengguna dengan hak berbeda atau impor dari JSON/GEDCOM.
 - Hubungan kekerabatan mencakup sedarah, pasangan, dan ipar/mertua/menantu; relasi berlapis (mis. ipar dari ipar) dinyatakan "belum ditemukan".
+
+
+## Pembaruan v3: aman untuk data lama, riwayat, impor, dan model data yang lebih lengkap
+
+**Database lama aman.** Saat pertama dibuka setelah pembaruan, aplikasi menambahkan kolom/tabel baru secara otomatis
+(hanya MENAMBAH, tidak ada DROP/TRUNCATE/perubahan kolom lama) dan lebih dulu membuat cadangan JSON di folder `backups/`.
+Data lama otomatis bernilai `kandung` (hubungan anak) dan `menikah` (status pernikahan). Perintah manual:
+`php tools/migrate.php --cek` (lihat status), `php tools/migrate.php` (terapkan), `php tools/migrate.php --cadangan`.
+
+**Riwayat & Urungkan** (tombol 🕘 Riwayat, khusus admin): semua perubahan dicatat; satu aksi (mis. tambah pasangan + tautkan anak)
+menjadi satu kelompok yang diurungkan sekaligus. Urungkan hanya berjalan bila data masih sama seperti setelah perubahan itu,
+sehingga tidak menimpa pekerjaan yang lebih baru. Berkas foto tidak dihapus saat orang dihapus/diganti agar bisa diurungkan;
+bersihkan lewat tombol “Bersihkan…”.
+
+**Impor cadangan:** mode *tambah* (tidak menimpa apa pun, melewati orang yang sudah ada, dapat diurungkan) dan mode *ganti*
+(wajib mengetik GANTI; cadangan otomatis dibuat lebih dulu). Isi berkas divalidasi ulang di server.
+
+**Model data:** pernikahan dapat berstatus *bercerai* (dengan tahun), pasangan sesama jenis diperbolehkan, orang tua sesama jenis
+(slot ayah/ibu tidak lagi dibatasi jenis kelamin), dan hubungan anak *kandung / angkat / tiri*. Suksesi: anak angkat dihitung
+(bawaan), anak tiri tidak — keduanya dapat diatur. Belum ada: jenis kelamin selain L/P.
+
+**Pengujian di server Anda:** `php tools/selftest.php` — membuat database SEMENTARA (nama `familiagraph_selftest_xxxx`),
+menguji migrasi dari skema lama beserta datanya dan semua endpoint API, lalu menghapus database sementara itu.
+Data Anda yang sebenarnya tidak disentuh.

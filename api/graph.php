@@ -5,23 +5,31 @@
  * dari data ini, sehingga terasa instan dan konsisten.
  */
 require_once __DIR__ . '/../includes/bootstrap.php';
-apiBoot();
-requireRead();
 
-$pdo = db();
+function graphDispatch(): void
+{
+    requireRead();
 
-$orang = [];
-foreach ($pdo->query('SELECT * FROM orang ORDER BY nama_lengkap ASC') as $row) {
-    $orang[] = applyPrivacy(normalizeOrang($row));
+    $pdo = db();
+
+    $orang = [];
+    foreach ($pdo->query('SELECT * FROM orang ORDER BY nama_lengkap ASC') as $row) {
+        $orang[] = applyPrivacy(normalizeOrang($row));
+    }
+
+    $pernikahan = [];
+    foreach ($pdo->query('SELECT * FROM pernikahan ORDER BY tahun_menikah ASC, id ASC') as $row) {
+        $pernikahan[] = normalizePernikahan($row);
+    }
+
+    jsonResponse([
+        'success'    => true,
+        'orang'      => $orang,
+        'pernikahan' => $pernikahan,
+    ]);
 }
 
-$pernikahan = [];
-foreach ($pdo->query('SELECT * FROM pernikahan ORDER BY tahun_menikah ASC, id ASC') as $row) {
-    $pernikahan[] = normalizePernikahan($row);
+if (!defined('FG_SELFTEST')) {
+    apiBoot();
+    graphDispatch();
 }
-
-jsonResponse([
-    'success'    => true,
-    'orang'      => $orang,
-    'pernikahan' => $pernikahan,
-]);

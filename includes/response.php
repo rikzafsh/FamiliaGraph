@@ -1,9 +1,28 @@
 <?php
 /**
  * Helper untuk mengirim response JSON secara konsisten dari seluruh API.
+ *
+ * Mode uji (tools/selftest.php mendefinisikan FG_SELFTEST): response tidak mengakhiri skrip,
+ * melainkan dilempar sebagai ApiResponse agar bisa ditangkap dan diperiksa oleh pengujinya.
  */
+class ApiResponse extends Exception
+{
+    public $payload;
+    public $status;
+
+    public function __construct($payload, int $status)
+    {
+        parent::__construct('api-response');
+        $this->payload = $payload;
+        $this->status  = $status;
+    }
+}
+
 function jsonResponse($data, int $code = 200): void
 {
+    if (defined('FG_SELFTEST')) {
+        throw new ApiResponse($data, $code);
+    }
     http_response_code($code);
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');

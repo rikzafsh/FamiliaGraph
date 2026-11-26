@@ -1,28 +1,37 @@
 <?php
 require_once __DIR__ . '/../includes/bootstrap.php';
-apiBoot();
 
-$action = $_GET['action'] ?? 'status';
+function authDispatch(): void
+{
+    $action = $_GET['action'] ?? 'status';
 
-switch ($action) {
-    case 'status':
-        jsonResponse(statusPayload());
-        break;
+    switch ($action) {
+        case 'status':
+            jsonResponse(statusPayload());
+            break;
 
-    case 'login':
-        requirePost();
-        doLogin();
-        break;
+        case 'login':
+            requirePost();
+            doLogin();
+            break;
 
-    case 'logout':
-        requirePost();
-        unset($_SESSION['uid'], $_SESSION['uname'], $_SESSION['csrf']);
-        session_regenerate_id(true);
-        jsonResponse(statusPayload());
-        break;
+        case 'logout':
+            requirePost();
+            unset($_SESSION['uid'], $_SESSION['uname'], $_SESSION['csrf']);
+            if (!defined('FG_SELFTEST')) {
+                session_regenerate_id(true);
+            }
+            jsonResponse(statusPayload());
+            break;
 
-    default:
-        fail('Aksi tidak dikenal', 400);
+        default:
+            fail('Aksi tidak dikenal', 400);
+    }
+}
+
+if (!defined('FG_SELFTEST')) {
+    apiBoot();
+    authDispatch();
 }
 
 function statusPayload(): array
@@ -62,11 +71,15 @@ function doLogin(): void
             $_SESSION['lock_until'] = time() + 60;
             $_SESSION['fails']      = 0;
         }
-        usleep(400000); // memperlambat tebak-tebakan kata sandi
+        if (!defined('FG_SELFTEST')) {
+            usleep(400000); // memperlambat tebak-tebakan kata sandi
+        }
         fail('Nama pengguna atau kata sandi salah.', 401);
     }
 
-    session_regenerate_id(true);
+    if (!defined('FG_SELFTEST')) {
+        session_regenerate_id(true);
+    }
     $_SESSION['uid']   = (int) $user['id'];
     $_SESSION['uname'] = $user['username'];
     $_SESSION['fails'] = 0;

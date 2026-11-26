@@ -7,6 +7,16 @@ if (needsInstall()) {
     exit;
 }
 
+// Migrasi otomatis gagal (mis. hak akses database kurang)? Tampilkan penjelasan yang jelas, bukan layar rusak.
+if (migrationError() !== null) {
+    http_response_code(500);
+    echo '<!DOCTYPE html><html lang="id"><meta charset="UTF-8"><title>Migrasi database gagal</title>'
+       . '<body style="font-family:system-ui,sans-serif;max-width:640px;margin:60px auto;padding:0 16px;line-height:1.6">'
+       . '<h1>Migrasi database gagal</h1><p>' . htmlspecialchars(migrationError(), ENT_QUOTES, 'UTF-8') . '</p>'
+       . '<p>Data Anda tidak dihapus. Anda dapat menjalankan <code>php tools/migrate.php</code> dari terminal untuk melihat detailnya.</p></body></html>';
+    exit;
+}
+
 function h($s): string
 {
     return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
@@ -54,6 +64,7 @@ function asset(string $path): string
             <a href="#/anggota" data-route="anggota"><span class="ico" aria-hidden="true">👥</span><span>Anggota</span></a>
             <a href="#/pernikahan" data-route="pernikahan"><span class="ico" aria-hidden="true">💍</span><span>Pernikahan</span></a>
             <a href="#/hubungan" data-route="hubungan"><span class="ico" aria-hidden="true">🔗</span><span>Hubungan</span></a>
+            <a href="#/suksesi" data-route="suksesi"><span class="ico" aria-hidden="true">👑</span><span>Suksesi</span></a>
         </nav>
 
         <div class="topbar-actions">
@@ -62,6 +73,7 @@ function asset(string $path): string
             </button>
             <button type="button" class="btn btn-light btn-sm guest-only" data-action="open-login">Masuk</button>
             <div class="user-chip admin-only">
+                <a class="btn btn-light btn-sm" href="#/riwayat" title="Riwayat perubahan, cadangan, dan impor" aria-label="Riwayat dan cadangan">🕘<span class="hide-mobile"> Riwayat</span></a>
                 <span class="user-name" id="user-name"></span>
                 <button type="button" class="btn btn-light btn-sm" data-action="logout">Keluar</button>
             </div>
@@ -189,9 +201,10 @@ function asset(string $path): string
             <table class="data-table responsive">
                 <thead>
                     <tr>
-                        <th scope="col">Suami</th>
-                        <th scope="col">Istri</th>
+                        <th scope="col" id="th-p1">Suami</th>
+                        <th scope="col" id="th-p2">Istri</th>
                         <th scope="col">Tahun menikah</th>
+                        <th scope="col">Status</th>
                         <th scope="col">Catatan</th>
                         <th scope="col" class="admin-only"><span class="sr-only">Aksi</span></th>
                     </tr>
@@ -218,6 +231,74 @@ function asset(string $path): string
             </label>
         </div>
         <div id="rel-result" class="rel-result" aria-live="polite"></div>
+    </section>
+
+    <!-- ==================== SUKSESI ==================== -->
+    <section id="view-suksesi" class="view" aria-labelledby="h-suksesi">
+        <div class="view-head"><h1 id="h-suksesi">Garis suksesi</h1></div>
+        <p class="muted">Pilih pemegang takhta, gelar, atau warisan beserta aturan suksesinya untuk melihat urutan penerusnya dari keturunan yang tercatat.</p>
+
+        <div class="card suk-form">
+            <div class="suk-grid">
+                <label class="field"><span>Orang yang dipilih (pemegang)</span>
+                    <select id="suk-person" aria-label="Pemegang takhta atau gelar"></select></label>
+                <label class="field"><span>Aturan suksesi</span>
+                    <select id="suk-rule"></select></label>
+            </div>
+            <p class="suk-rule-desc" id="suk-rule-desc"></p>
+            <div class="suk-opts">
+                <label class="field-inline"><span>Tampilkan</span>
+                    <select id="suk-limit" aria-label="Jumlah pewaris ditampilkan">
+                        <option value="5">5 teratas</option><option value="10">10 teratas</option><option value="25">25 teratas</option>
+                        <option value="50">50 teratas</option><option value="0">Semua</option>
+                    </select></label>
+                <label class="check"><input type="checkbox" id="suk-excl"><span>Tampilkan yang tidak berhak (beserta alasannya)</span></label>
+                <label class="check"><input type="checkbox" id="suk-adopt" checked><span>Hitung anak angkat</span></label>
+                <label class="check"><input type="checkbox" id="suk-step"><span>Hitung anak tiri</span></label>
+                <div class="segmented" role="group" aria-label="Bentuk tampilan">
+                    <button type="button" id="suk-v-list" data-action="suk-view" data-view="list" aria-pressed="true">Daftar</button>
+                    <button type="button" id="suk-v-tree" data-action="suk-view" data-view="tree" aria-pressed="false">Bagan</button>
+                </div>
+            </div>
+        </div>
+        <div id="suk-result"></div>
+    </section>
+
+    <!-- ==================== RIWAYAT & CADANGAN ==================== -->
+    <section id="view-riwayat" class="view" aria-labelledby="h-riwayat">
+        <div class="view-head"><h1 id="h-riwayat">Riwayat &amp; cadangan</h1></div>
+        <div id="riwayat-locked" class="card muted" style="text-align:center" hidden>
+            Masuk sebagai admin untuk melihat riwayat perubahan dan cadangan.
+            <div style="margin-top:10px"><button type="button" class="btn btn-primary" data-action="open-login">Masuk</button></div>
+        </div>
+        <div id="riwayat-body">
+            <div class="card">
+                <h2>Cadangan &amp; impor</h2>
+                <p class="muted small">Cadangan berisi seluruh anggota dan pernikahan. Cadangan otomatis juga dibuat sebelum database diperbarui dan sebelum mengganti data lewat impor.</p>
+                <div class="quick-actions" style="margin-top:6px">
+                    <a class="btn btn-light" href="api/export.php?format=json">⬇ Unduh cadangan (JSON)</a>
+                    <button type="button" class="btn btn-light" data-action="backup-create">💾 Buat cadangan di server</button>
+                    <button type="button" class="btn btn-primary" data-action="open-import">⬆ Impor dari berkas…</button>
+                </div>
+                <h3 class="suc-h">Cadangan di server</h3>
+                <ul id="backup-list" class="backup-list"></ul>
+            </div>
+
+            <div class="card" style="margin-top:14px">
+                <div class="view-head" style="margin-bottom:6px">
+                    <h2>Riwayat perubahan</h2>
+                    <div class="hist-tools">
+                        <select id="purge-days" aria-label="Hapus riwayat lebih lama dari">
+                            <option value="90">Lebih lama dari 90 hari</option><option value="30">Lebih lama dari 30 hari</option>
+                            <option value="0">Semua riwayat</option></select>
+                        <button type="button" class="btn btn-light btn-sm" data-action="history-purge">Bersihkan…</button>
+                    </div>
+                </div>
+                <p class="muted small">Setiap perubahan dicatat. “Urungkan” hanya berjalan bila data masih sama seperti setelah perubahan itu, sehingga tidak menimpa pekerjaan yang lebih baru.</p>
+                <div id="history-list"></div>
+                <div class="center"><button type="button" class="btn btn-light" id="history-more" data-action="history-more" hidden>Muat lebih banyak</button></div>
+            </div>
+        </div>
     </section>
 
 </main>
@@ -278,9 +359,14 @@ function asset(string $path): string
                 <fieldset>
                     <legend>Keluarga</legend>
                     <div class="grid-2">
-                        <label class="field"><span>Ayah</span><select id="f-id-ayah"></select></label>
-                        <label class="field"><span>Ibu</span><select id="f-id-ibu"></select></label>
+                        <label class="field"><span>Ayah</span><select id="f-id-ayah"></select>
+                            <select id="f-hub-ayah" class="hub-select" hidden aria-label="Hubungan dengan ayah">
+                                <option value="kandung">Anak kandung</option><option value="angkat">Anak angkat</option><option value="tiri">Anak tiri</option></select></label>
+                        <label class="field"><span>Ibu</span><select id="f-id-ibu"></select>
+                            <select id="f-hub-ibu" class="hub-select" hidden aria-label="Hubungan dengan ibu">
+                                <option value="kandung">Anak kandung</option><option value="angkat">Anak angkat</option><option value="tiri">Anak tiri</option></select></label>
                     </div>
+                    <label class="check"><input type="checkbox" id="f-parent-any"><span>Tampilkan semua jenis kelamin (mis. orang tua sesama jenis)</span></label>
                     <small class="hint">Pilih dari anggota yang sudah ada. Belum ada? Kosongkan dulu — Anda bisa menambahkannya nanti.</small>
                 </fieldset>
 
@@ -321,10 +407,19 @@ function asset(string $path): string
         <form id="form-pernikahan" novalidate>
             <div class="modal-body">
                 <input type="hidden" id="p-id">
-                <label class="field"><span>Suami <b class="req">*</b></span><select id="p-suami" data-autofocus></select></label>
-                <label class="field"><span>Istri <b class="req">*</b></span><select id="p-istri"></select></label>
-                <label class="field"><span>Tahun menikah</span>
-                    <input type="number" id="p-tahun" min="1000" max="2100" inputmode="numeric" placeholder="mis. 1992"></label>
+                <div class="grid-2">
+                    <label class="field"><span>Pasangan pertama <b class="req">*</b></span><select id="p-suami" data-autofocus></select></label>
+                    <label class="field"><span>Pasangan kedua <b class="req">*</b></span><select id="p-istri"></select></label>
+                </div>
+                <small class="hint" style="display:block;margin:-6px 0 12px">Boleh laki-laki + perempuan, maupun pasangan sesama jenis. Untuk laki-laki + perempuan, urutannya dirapikan otomatis (suami lalu istri).</small>
+                <div class="grid-2">
+                    <label class="field"><span>Tahun menikah</span>
+                        <input type="number" id="p-tahun" min="1000" max="2100" inputmode="numeric" placeholder="mis. 1992"></label>
+                    <label class="field"><span>Status</span>
+                        <select id="p-status"><option value="menikah">Menikah</option><option value="cerai">Bercerai</option></select></label>
+                </div>
+                <label class="field" id="p-cerai-wrap" hidden><span>Tahun cerai</span>
+                    <input type="number" id="p-cerai" min="1000" max="2100" inputmode="numeric" placeholder="boleh dikosongkan"></label>
                 <label class="field"><span>Catatan</span><textarea id="p-catatan" rows="2"></textarea></label>
                 <div id="form-pernikahan-error" class="form-error" role="alert" hidden></div>
             </div>
@@ -361,6 +456,14 @@ function asset(string $path): string
                         <label class="field"><span>Tahun lahir</span>
                             <input type="number" id="r-lahir" min="1000" max="2100" inputmode="numeric" placeholder="boleh dikosongkan"></label>
                     </div>
+                    <div class="field">
+                        <span id="lbl-r-jk">Jenis kelamin</span>
+                        <div class="radio-row" role="radiogroup" aria-labelledby="lbl-r-jk">
+                            <label class="radio"><input type="radio" name="rjk" value="L"><span>Laki-laki</span></label>
+                            <label class="radio"><input type="radio" name="rjk" value="P"><span>Perempuan</span></label>
+                        </div>
+                        <small class="hint" id="r-jk-hint"></small>
+                    </div>
                     <label class="check"><input type="checkbox" id="r-hidup" checked><span>Masih hidup</span></label>
                     <label class="field" id="r-wafat-wrap" hidden><span>Tahun wafat</span>
                         <input type="number" id="r-wafat" min="1000" max="2100" inputmode="numeric"></label>
@@ -369,13 +472,18 @@ function asset(string $path): string
 
                 <div id="relatif-ada" hidden>
                     <label class="field"><span>Pilih orang</span><select id="r-existing"></select></label>
+                    <label class="check"><input type="checkbox" id="r-allgender"><span>Tampilkan semua jenis kelamin</span></label>
                 </div>
 
+                <label class="field" id="r-hub-wrap" hidden><span>Hubungan dengan <span id="r-hub-for"></span></span>
+                    <select id="r-hub"><option value="kandung">Kandung (biologis)</option><option value="angkat">Angkat</option><option value="tiri">Tiri</option></select></label>
                 <label class="field" id="r-tahun-wrap" hidden><span>Tahun menikah</span>
                     <input type="number" id="r-tahun" min="1000" max="2100" inputmode="numeric" placeholder="boleh dikosongkan"></label>
                 <div class="kids-pick" id="r-kids-wrap" hidden>
                     <p id="r-kids-title"></p>
                     <div id="r-kids-list"></div>
+                    <label class="field" style="margin:8px 0 0"><span>Hubungan pasangan ini dengan anak-anak tersebut</span>
+                        <select id="r-kids-hub"><option value="kandung">Orang tua kandung</option><option value="angkat">Orang tua angkat</option><option value="tiri">Orang tua tiri</option></select></label>
                 </div>
                 <label class="check" id="r-wed-wrap" hidden><input type="checkbox" id="r-wed" checked><span id="r-wed-label"></span></label>
 
@@ -386,6 +494,50 @@ function asset(string $path): string
                 <button type="submit" class="btn btn-primary" id="btn-save-relatif">Simpan</button>
             </div>
         </form>
+    </div>
+</div>
+
+<!-- ==================== MODAL: IMPOR CADANGAN ==================== -->
+<div class="modal" id="modal-impor" role="dialog" aria-modal="true" aria-labelledby="impor-title" data-static aria-hidden="true">
+    <div class="modal-box modal-lg">
+        <div class="modal-header">
+            <h2 id="impor-title">Impor cadangan</h2>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+        </div>
+        <form id="form-impor" novalidate>
+            <div class="modal-body">
+                <label class="field"><span>Berkas cadangan (.json hasil ekspor FamiliaGraph)</span>
+                    <input type="file" id="imp-file" accept=".json,application/json" data-autofocus></label>
+                <div id="imp-preview" class="imp-preview" hidden></div>
+                <fieldset id="imp-modes" hidden>
+                    <legend>Cara impor</legend>
+                    <label class="mode-card"><input type="radio" name="imode" value="tambah" checked>
+                        <span><strong>Tambahkan ke data yang ada</strong><small>Aman: tidak menimpa atau menghapus apa pun. Dapat diurungkan dari Riwayat.</small></span></label>
+                    <label class="check" id="imp-skip-wrap" style="margin-left:30px"><input type="checkbox" id="imp-skip" checked>
+                        <span>Lewati orang yang sudah ada (nama, tahun lahir, dan jenis kelamin sama)</span></label>
+                    <label class="mode-card"><input type="radio" name="imode" value="ganti">
+                        <span><strong>Ganti seluruh data</strong><small>Semua anggota dan pernikahan sekarang diganti isi berkas. Cadangan otomatis dibuat lebih dulu.</small></span></label>
+                    <label class="field" id="imp-confirm-wrap" hidden style="margin-left:30px"><span>Ketik <b>GANTI</b> untuk mengonfirmasi</span>
+                        <input type="text" id="imp-confirm" autocomplete="off" placeholder="GANTI"></label>
+                </fieldset>
+                <div id="form-impor-error" class="form-error" role="alert" hidden></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-close>Batal</button>
+                <button type="submit" class="btn btn-primary" id="btn-impor" disabled>Impor</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ==================== MODAL: DETAIL RIWAYAT ==================== -->
+<div class="modal" id="modal-riwayat" role="dialog" aria-modal="true" aria-labelledby="riwayat-title" aria-hidden="true">
+    <div class="modal-box modal-lg">
+        <div class="modal-header">
+            <h2 id="riwayat-title">Rincian perubahan</h2>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+        </div>
+        <div class="modal-body" id="riwayat-detail"></div>
     </div>
 </div>
 

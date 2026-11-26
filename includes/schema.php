@@ -1,8 +1,10 @@
 <?php
+require_once __DIR__ . '/migrate.php';
 /**
  * schema.php — Definisi tabel. Semua pernyataan memakai IF NOT EXISTS sehingga aman
  * dijalankan pada database lama (data orang/pernikahan yang sudah ada tidak disentuh).
- * Catatan: harus tetap sama dengan sql/schema.sql.
+ * Catatan: ini adalah skema DASAR (versi 1). Kolom/tabel yang lebih baru ditambahkan oleh includes/migrate.php.
+ * sql/schema.sql memuat skema lengkap terbaru untuk pemasangan manual.
  */
 function schemaStatements(): array
 {
@@ -54,9 +56,14 @@ function schemaStatements(): array
     ];
 }
 
+/**
+ * Pasang skema: tabel dasar (IF NOT EXISTS, aman untuk database lama), lalu migrasi ke versi terbaru.
+ * Tidak pernah menghapus atau mengubah data yang sudah ada.
+ */
 function installSchema(PDO $pdo): void
 {
     foreach (schemaStatements() as $sql) {
         $pdo->exec($sql);
     }
+    migrateSchema($pdo, true);
 }
