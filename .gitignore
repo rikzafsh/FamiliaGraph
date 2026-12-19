@@ -2,4 +2,5 @@ config.local.php
 uploads/*
 !uploads/.gitkeep
 !uploads/index.html
+!uploads/.htaccess
 backups/*.json

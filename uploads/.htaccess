@@ -1,0 +1,17 @@
+# Folder foto anggota: hanya berkas gambar yang boleh dibuka dari web.
+# Berkas lain (mis. skrip .php yang entah bagaimana sampai ke sini) ditolak, sehingga tidak dapat dijalankan.
+# Catatan: berkas ini hanya dibaca oleh Apache. Untuk Nginx, lihat README bagian Keamanan.
+<IfModule mod_authz_core.c>
+    Require all denied
+    <FilesMatch "\.(?i:jpe?g|png|webp|gif)$">
+        Require all granted
+    </FilesMatch>
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+    <FilesMatch "\.(?i:jpe?g|png|webp|gif)$">
+        Order deny,allow
+        Allow from all
+    </FilesMatch>
+</IfModule>

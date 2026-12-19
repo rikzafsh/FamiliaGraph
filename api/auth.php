@@ -49,41 +49,46 @@ function statusPayload(): array
 
 function doLogin(): void
 {
-    // Pembatasan percobaan sederhana: 5 kali gagal -> tunggu 60 detik
-    $lockUntil = (int) ($_SESSION['lock_until'] ?? 0);
-    if ($lockUntil > time()) {
-        fail('Terlalu banyak percobaan gagal. Coba lagi dalam ' . ($lockUntil - time()) . ' detik.', 429);
-    }
-
     $username = trim((string) ($_POST['username'] ?? ''));
     $password = (string) ($_POST['password'] ?? '');
     if ($username === '' || $password === '') {
         fail('Nama pengguna dan kata sandi wajib diisi.');
     }
 
-    $stmt = db()->prepare('SELECT id, username, password_hash FROM pengguna WHERE username = ?');
+    // Pembatasan percobaan disimpan di database (lihat includes/ratelimit.php), bukan di sesi,
+    // sehingga tidak bisa dihindari dengan membuang cookie.
+    $pdo  = db();
+    $wait = loginLockedFor($pdo, $username);
+    if ($wait > 0) {
+        $menit = (int) ceil($wait / 60);
+        fail('Terlalu banyak percobaan gagal. Coba lagi dalam '
+            . ($wait < 60 ? $wait . ' detik' : $menit . ' menit') . '.', 429, ['retry_after' => $wait]);
+    }
+
+    $stmt = $pdo->prepare('SELECT id, username, password_hash FROM pengguna WHERE username = ?');
     $stmt->execute([$username]);
     $user = $stmt->fetch();
 
-    if (!$user || !password_verify($password, $user['password_hash'])) {
-        $_SESSION['fails'] = (int) ($_SESSION['fails'] ?? 0) + 1;
-        if ($_SESSION['fails'] >= 5) {
-            $_SESSION['lock_until'] = time() + 60;
-            $_SESSION['fails']      = 0;
-        }
+    // Bila nama pengguna tidak ada, tetap jalankan password_verify agar waktu respons sama
+    // (mencegah menebak nama pengguna yang terdaftar dari lamanya respons).
+    $hash  = $user ? (string) $user['password_hash'] : '$2y$10$cnFsKz/73J/JSDwGKyxm4u5CSnVaEcb6PwPNJ0MZgowa0lXX385zK';
+    $valid = password_verify($password, $hash) && $user;
+
+    if (!$valid) {
+        loginRecordFailure($pdo, $username);
         if (!defined('FG_SELFTEST')) {
             usleep(400000); // memperlambat tebak-tebakan kata sandi
         }
         fail('Nama pengguna atau kata sandi salah.', 401);
     }
 
+    loginRecordSuccess($pdo, $username);
     if (!defined('FG_SELFTEST')) {
         session_regenerate_id(true);
     }
     $_SESSION['uid']   = (int) $user['id'];
     $_SESSION['uname'] = $user['username'];
-    $_SESSION['fails'] = 0;
-    unset($_SESSION['lock_until'], $_SESSION['csrf']); // token baru setelah login
+    unset($_SESSION['fails'], $_SESSION['lock_until'], $_SESSION['csrf']); // token baru setelah login
 
     jsonResponse(statusPayload());
 }

@@ -17,6 +17,8 @@ if (migrationError() !== null) {
     exit;
 }
 
+sendSecurityHeaders('page');
+
 function h($s): string
 {
     return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
@@ -36,16 +38,8 @@ function asset(string $path): string
 <meta name="color-scheme" content="light dark">
 <title><?= h(APP_NAME) ?> — Silsilah Keluarga</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8C%B3%3C/text%3E%3C/svg%3E">
-<script>
-    // Terapkan tema tersimpan sebelum halaman tampil agar tidak berkedip
-    (function () {
-        try {
-            var t = localStorage.getItem('fg-theme');
-            if (!t) t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-            document.documentElement.setAttribute('data-theme', t);
-        } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
-    })();
-</script>
+<!-- Tema diterapkan sebelum halaman tampil agar tidak berkedip (berkas terpisah: CSP tidak mengizinkan skrip inline) -->
+<script src="<?= asset('assets/js/theme.js') ?>"></script>
 <link rel="stylesheet" href="<?= asset('assets/css/style.css') ?>">
 </head>
 <body>
@@ -281,6 +275,13 @@ function asset(string $path): string
                     <button type="button" class="btn btn-primary" data-action="open-import">⬆ Impor dari berkas…</button>
                 </div>
                 <h3 class="suc-h">Cadangan di server</h3>
+                <div id="backup-exposed" class="banner banner-error" role="alert" hidden>
+                    <span><strong>Folder cadangan dapat dibuka dari internet.</strong>
+                    Server Anda tidak membaca berkas <code>.htaccess</code> (umumnya Nginx), sehingga siapa pun yang
+                    mengetahui nama berkas cadangan dapat mengunduh seluruh data keluarga. Pindahkan cadangan ke luar
+                    folder web dengan <code>define('BACKUP_DIR', '/path/di/luar/web/');</code> di <code>config.local.php</code>,
+                    atau blokir folder <code>backups/</code> di konfigurasi server (lihat README, bagian Keamanan).</span>
+                </div>
                 <ul id="backup-list" class="backup-list"></ul>
             </div>
 

@@ -10,6 +10,7 @@ require_once __DIR__ . '/includes/schema.php';
 require_once __DIR__ . '/includes/seed.php';
 
 startSession();
+sendSecurityHeaders('page');
 
 function h($s): string
 {
@@ -25,6 +26,10 @@ function systemChecks(): array
         ['Ekstensi PDO MySQL', extension_loaded('pdo_mysql'), 'Aktifkan extension=pdo_mysql di php.ini lalu restart server.'],
         ['Folder uploads dapat ditulis (untuk foto)', $uploadOk, 'Ubah hak akses folder "uploads" agar dapat ditulis oleh web server.'],
         ['Ekstensi fileinfo (validasi foto, opsional)', extension_loaded('fileinfo'), 'Tidak wajib, tetapi disarankan diaktifkan.'],
+        ['Ekstensi GD (foto diperkecil & arah putarnya dirapikan, opsional)', extension_loaded('gd'),
+            'Tidak wajib: tanpa GD, metadata foto (termasuk lokasi GPS) tetap dibuang, tetapi foto tidak diperkecil. Aktifkan extension=gd di php.ini.'],
+        ['Akun database memakai kata sandi (opsional di komputer sendiri)', DB_PASS !== '' || in_array(strtolower(DB_HOST), ['localhost', '127.0.0.1', '::1'], true),
+            'Database di server lain diakses tanpa kata sandi. Buat pengguna database khusus berkata sandi dan isi DB_USER/DB_PASS di config.local.php.'],
     ];
 }
 

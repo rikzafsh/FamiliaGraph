@@ -335,13 +335,24 @@ function handleFotoUpload(array $file): array
         return [null, 'Format foto harus JPG, PNG, atau WEBP'];
     }
 
+    if (!defined('FG_SELFTEST') && !is_uploaded_file($file['tmp_name'])) {
+        return [null, 'Upload foto gagal. Silakan coba lagi'];
+    }
     if (!is_dir(UPLOAD_DIR)) {
         @mkdir(UPLOAD_DIR, 0755, true);
     }
-    $nama = 'foto_' . bin2hex(random_bytes(8)) . '.' . $allowed[$mime];
-    if (!is_writable(UPLOAD_DIR) || !move_uploaded_file($file['tmp_name'], UPLOAD_DIR . $nama)) {
+    if (!is_writable(UPLOAD_DIR)) {
         return [null, 'Folder "uploads" tidak dapat ditulis oleh server. Periksa hak akses folder tersebut'];
     }
+
+    // Foto tidak disalin apa adanya: metadata (termasuk lokasi GPS) dibuang dan ukurannya dirapikan.
+    $nama  = 'foto_' . bin2hex(random_bytes(8)) . '.' . $allowed[$mime];
+    $error = imageSanitizeUpload($file['tmp_name'], $mime, UPLOAD_DIR . $nama);
+    if ($error !== null) {
+        safeUnlink($nama);
+        return [null, $error];
+    }
+    @chmod(UPLOAD_DIR . $nama, 0644);
     return [$nama, null];
 }
 

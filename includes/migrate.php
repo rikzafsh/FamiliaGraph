@@ -11,10 +11,11 @@
  *
  * Versi 1: tabel orang, pernikahan, pengguna (skema awal).
  * Versi 2: hubungan anak (kandung/angkat/tiri), status pernikahan (menikah/cerai), riwayat perubahan.
+ * Versi 3: tabel login_gagal (pembatasan percobaan login yang tidak bisa dihindari dengan membuang cookie).
  */
 require_once __DIR__ . '/backup.php';
 
-const FG_SCHEMA_VERSION = 2;
+const FG_SCHEMA_VERSION = 3;
 
 function dbHasTable(PDO $pdo, string $table): bool
 {
@@ -93,6 +94,20 @@ function migrationSteps(): array
                     diurungkan  TINYINT NOT NULL DEFAULT 0,
                     INDEX idx_riwayat_kelompok (kelompok),
                     INDEX idx_riwayat_waktu (waktu)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+            },
+        ],
+        [
+            'version' => 3,
+            'name'    => 'Pembatasan percobaan login di database',
+            'run'     => function (PDO $pdo) {
+                // kunci = hash nama pengguna atau alamat IP; waktu dalam detik Unix (bebas zona waktu)
+                $pdo->exec("CREATE TABLE IF NOT EXISTS login_gagal (
+                    kunci         VARCHAR(80)  NOT NULL PRIMARY KEY,
+                    gagal         INT UNSIGNED NOT NULL DEFAULT 0,
+                    terakhir      INT UNSIGNED NOT NULL DEFAULT 0,
+                    kunci_sampai  INT UNSIGNED NOT NULL DEFAULT 0,
+                    INDEX idx_login_gagal_terakhir (terakhir)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
             },
         ],

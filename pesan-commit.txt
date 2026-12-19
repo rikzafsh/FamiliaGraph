@@ -1,0 +1,29 @@
+Perkuat keamanan: login, foto, header, dan cadangan
+
+- Hapus api/tree.php: sisa versi lama yang tidak dipakai, memanggil $pdo
+  yang tidak pernah dibuat (selalu error 500), dan tanpa pemeriksaan akses.
+- Pembatasan login kini disimpan di database (tabel login_gagal, migrasi
+  skema v3), per nama pengguna dan per alamat IP, dengan masa tunggu
+  berlipat (1 menit s.d. 15 menit). Sebelumnya hitungan ada di sesi
+  sehingga bisa dihindari cukup dengan membuang cookie. Waktu respons
+  untuk nama pengguna yang tidak ada disamakan (password_verify tiruan).
+- Foto yang diunggah dibersihkan dari metadata EXIF/XMP termasuk lokasi
+  GPS (includes/image.php). Dengan GD: digambar ulang, arah putar ponsel
+  diterapkan, diperkecil ke FOTO_MAX_DIM (bawaan 1600 px). Tanpa GD:
+  metadata dibuang langsung dari berkas JPEG/PNG/WEBP. Foto lama bisa
+  dibersihkan dengan tools/strip_exif.php.
+- Kirim header keamanan (CSP, X-Content-Type-Options, X-Frame-Options,
+  Referrer-Policy, Permissions-Policy) untuk halaman dan API. Skrip tema
+  inline dipindah ke assets/js/theme.js agar CSP tidak perlu skrip inline.
+- uploads/.htaccess: hanya berkas gambar yang boleh disajikan.
+- Nama berkas cadangan memakai 64 bit acak (sebelumnya 16 bit, mudah
+  ditebak). Menu Riwayat memperingatkan admin bila folder backups/ ternyata
+  dapat dibuka dari browser (mis. di Nginx yang tidak membaca .htaccess).
+- install.php memeriksa ekstensi GD dan memperingatkan akun database
+  tanpa kata sandi di server selain localhost.
+- DB_PORT bawaan kembali ke 3306 (port standar MySQL/MariaDB).
+- README: bagian Keamanan dan contoh aturan Nginx.
+- selftest: uji pembatasan login dan pembersihan metadata foto.
+
+Catatan pembaruan: pengguna MySQL di port 3307 perlu menambahkan
+define('DB_PORT', 3307); di config.local.php.

@@ -14,7 +14,7 @@ function backupDispatch(): void
 
     switch ($action) {
         case 'list':
-            jsonResponse(['success' => true, 'files' => listBackupFiles()]);
+            jsonResponse(['success' => true, 'files' => listBackupFiles(), 'folder_bawaan' => backupDirIsDefault()]);
             break;
         case 'create':
             requireWrite();

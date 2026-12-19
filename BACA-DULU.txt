@@ -1,0 +1,5 @@
+Berkas yang HARUS DIHAPUS dari folder aplikasi:
+  api/tree.php
+
+Salin isi folder FamiliaGraph/ ke folder aplikasi Anda (timpa bila ditanya).
+config.php ikut berubah (DB_PORT bawaan 3306): jika Anda sudah mengubah config.php sendiri, jangan timpa; cukup salin berkas lainnya.

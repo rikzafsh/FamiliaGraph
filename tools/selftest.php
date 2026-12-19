@@ -420,6 +420,38 @@ try {
     ok('contoh keluarga dimuat pada database kosong', $r['status'] === 200 && (int) one($pdo, 'SELECT COUNT(*) FROM orang') === 18, msg($r));
     $r = call('seedDispatch', 'x', ['_' => '1']);
     ok('contoh keluarga ditolak jika data sudah ada (409)', $r['status'] === 409);
+
+    /* ============ Pembatasan login & pembersihan metadata foto ============ */
+    section('Pembatasan login (di database) dan pembersihan metadata foto');
+    ok('tabel login_gagal dibuat oleh migrasi', dbHasTable($pdo, 'login_gagal'));
+    $savedSession = $_SESSION;
+    for ($k = 0; $k < FG_LOGIN_MAX_USER; $k++) {
+        $_SESSION = []; // seperti penyerang yang membuang cookie sesi pada setiap percobaan
+        call('authDispatch', 'login', ['username' => 'penguji', 'password' => 'salah-' . $k]);
+    }
+    $_SESSION = [];
+    $r = call('authDispatch', 'login', ['username' => 'penguji', 'password' => 'sandi-uji-123']);
+    ok('setelah ' . FG_LOGIN_MAX_USER . ' kali gagal, login dikunci (429) walau sesi dibuang', $r['status'] === 429, $r['status']);
+    $r = call('authDispatch', 'login', ['username' => 'PENGUJI', 'password' => 'sandi-uji-123']);
+    ok('kunci tidak bisa dihindari dengan huruf besar/kecil', $r['status'] === 429, $r['status']);
+    $pdo->exec('DELETE FROM login_gagal');
+    $r = call('authDispatch', 'login', ['username' => 'penguji', 'password' => 'sandi-uji-123']);
+    ok('setelah masa tunggu berakhir, login benar berhasil', $r['status'] === 200, msg($r));
+    ok('login berhasil menghapus hitungan gagal', (int) one($pdo, 'SELECT COUNT(*) FROM login_gagal') === 0);
+    $_SESSION = $savedSession;
+
+    $png   = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
+    $chunk = 'GPS 52.1,4.3';
+    $dirty = substr($png, 0, 33) . pack('N', strlen($chunk)) . 'tEXt' . $chunk . pack('N', crc32('tEXt' . $chunk)) . substr($png, 33);
+    ok('metadata PNG dibuang tanpa mengubah gambar', pngStripMetadata($dirty) === $png);
+    $tmpIn = $tmpDir . '_foto_uji.png';
+    @mkdir(UPLOAD_DIR, 0755, true);
+    file_put_contents($tmpIn, $dirty);
+    $e = imageSanitizeUpload($tmpIn, 'image/png', UPLOAD_DIR . 'foto_uji.png');
+    $hasil = (string) @file_get_contents(UPLOAD_DIR . 'foto_uji.png');
+    ok('foto yang diunggah disimpan tanpa metadata' . (extension_loaded('gd') ? ' (lewat GD)' : ' (tanpa GD)'),
+        $e === null && $hasil !== '' && strpos($hasil, 'GPS') === false && @getimagesize(UPLOAD_DIR . 'foto_uji.png') !== false, (string) $e);
+    @unlink($tmpIn);
 } catch (Throwable $e) {
     $GLOBALS['fail']++;
     echo "\n[GAGAL TAK TERDUGA] " . get_class($e) . ': ' . $e->getMessage() . ' @ ' . basename($e->getFile()) . ':' . $e->getLine() . "\n";

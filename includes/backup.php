@@ -6,9 +6,14 @@
  */
 
 // Folder cadangan. Nilai bawaan agar config.php lama (yang belum memiliki BACKUP_DIR) tetap berfungsi tanpa diubah.
+// Cadangan berisi SELURUH data (termasuk alamat & catatan). Di server selain Apache, folder ini tidak terlindungi
+// oleh .htaccess — sebaiknya arahkan BACKUP_DIR ke folder di LUAR document root lewat config.local.php.
 if (!defined('BACKUP_DIR')) {
     define('BACKUP_DIR', dirname(__DIR__) . '/backups/');
 }
+
+/** Berkas penanda untuk menguji apakah folder cadangan bawaan dapat dibuka dari web (lihat assets/js/app.js). */
+const FG_BACKUP_PROBE = 'akses-uji.txt';
 
 /** Seluruh data (tanpa penyaringan privasi) dalam bentuk array siap di-JSON-kan. */
 function buildBackupData(PDO $pdo): array
@@ -41,6 +46,14 @@ function backupFileValid(string $name): bool
     return (bool) preg_match('/^[a-z0-9]+(-[a-z0-9]+)*\.json$/', $name);
 }
 
+/** True jika BACKUP_DIR masih folder bawaan di dalam folder aplikasi (yang mungkin dapat dibuka lewat web). */
+function backupDirIsDefault(): bool
+{
+    $a = realpath(backupDirPath());
+    $b = realpath(dirname(__DIR__) . '/backups');
+    return $a !== false && $b !== false && $a === $b;
+}
+
 /** Folder cadangan tidak boleh diakses lewat web. */
 function backupGuardDir(string $dir): void
 {
@@ -50,6 +63,9 @@ function backupGuardDir(string $dir): void
     }
     if (!is_file($dir . 'index.html')) {
         @file_put_contents($dir . 'index.html', '');
+    }
+    if (!is_file($dir . FG_BACKUP_PROBE)) {
+        @file_put_contents($dir . FG_BACKUP_PROBE, "familiagraph-uji-akses\n");
     }
 }
 
@@ -66,7 +82,7 @@ function writeBackupFile(PDO $pdo, string $prefix): string
     backupGuardDir($dir);
 
     $prefix = preg_replace('/[^a-z0-9-]/', '', strtolower($prefix));
-    $name   = ($prefix !== '' ? $prefix : 'cadangan') . '-' . date('Ymd-His') . '-' . bin2hex(random_bytes(2)) . '.json';
+    $name   = ($prefix !== '' ? $prefix : 'cadangan') . '-' . date('Ymd-His') . '-' . bin2hex(random_bytes(8)) . '.json'; // 64 bit acak: tidak dapat ditebak
     $json   = json_encode(buildBackupData($pdo), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
     if ($json === false || file_put_contents($dir . $name, $json) === false) {
         throw new RuntimeException('Gagal menulis berkas cadangan.');

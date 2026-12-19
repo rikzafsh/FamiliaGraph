@@ -8,7 +8,7 @@ dan cek hubungan kekerabatan (sepupu, paman, ipar, kakek buyut, dst.).
 ## Pasang dalam 3 langkah
 
 1. **Salin** folder ini ke `htdocs` (XAMPP) / `www` (Laragon) / document root server Anda.
-2. **Cek `config.php`** — yang paling sering perlu diubah: `DB_PORT` (bawaan di sini **3307**; XAMPP/Laragon umumnya **3306**), `DB_USER`, `DB_PASS`.
+2. **Cek `config.php`** — yang paling sering perlu diubah: `DB_PORT` (bawaan **3306**, seperti XAMPP/Laragon; ubah bila MySQL Anda memakai port lain, mis. 3307), `DB_USER`, `DB_PASS`.
    Lebih aman: buat `config.local.php` berisi `<?php define('DB_PORT', 3306);` dst. (file ini menimpa nilai bawaan dan tidak ikut ter-update).
 3. **Buka** `http://localhost/familiagraph/` — Anda otomatis diarahkan ke halaman pemasangan yang akan:
    memeriksa sistem → membuat database & tabel → membuat akun admin → (opsional) mengisi contoh keluarga 4 generasi.
@@ -56,7 +56,7 @@ assets/js/app.js   antarmuka
 assets/css/        style.css (terang/gelap, responsif, cetak)
 sql/schema.sql     skema manual (opsional)
 tests/             tes logika:  node tests/graph.test.js
-tools/             reset_password.php (CLI)
+tools/             reset_password.php · migrate.php · selftest.php · strip_exif.php (CLI)
 uploads/           foto anggota (harus dapat ditulis server)
 ```
 
@@ -68,10 +68,35 @@ uploads/           foto anggota (harus dapat ditulis server)
 | `HIDE_PRIVATE_FOR_VISITORS` | sembunyikan alamat & catatan dari yang belum login |
 | `DEBUG` | `true` menampilkan detail error teknis (hanya untuk pengembangan) |
 
+## Keamanan
+
+- **Foto:** setiap foto yang diunggah dibersihkan dari metadata EXIF/XMP — termasuk **lokasi GPS** tempat foto diambil —
+  sebelum disimpan. Dengan ekstensi GD, foto juga diputar sesuai arah ponsel dan diperkecil (sisi terpanjang `FOTO_MAX_DIM`,
+  bawaan 1600 px). Foto yang diunggah **sebelum** pembaruan ini masih membawa metadata; bersihkan dengan
+  `php tools/strip_exif.php --cek` (lihat saja) lalu `php tools/strip_exif.php` (bersihkan, tanpa mengubah kualitas gambar).
+- **Login:** percobaan gagal dihitung di database per nama pengguna dan per alamat IP. Setelah 5 kali gagal untuk satu akun
+  (atau 20 kali dari satu alamat IP), login ditunda 1 menit, lalu 2, 4, 8 … hingga 15 menit.
+- **Header keamanan** (Content-Security-Policy, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) dikirim otomatis.
+- **Folder `backups/`, `includes/`, `tools/`, `sql/`** dilindungi `.htaccess`, dan `uploads/` hanya menyajikan berkas gambar.
+  **`.htaccess` hanya dibaca Apache.** Di Nginx, tambahkan aturan berikut ke blok `server`, **sebelum** blok `location ~ \.php$`
+  (sesuaikan awalan `/familiagraph/` dengan alamat aplikasi Anda):
+
+  ```nginx
+  location ~ ^/familiagraph/(backups|includes|tools|sql)/ { deny all; }
+  location ~ ^/familiagraph/uploads/.*\.(php\d?|phtml|phar)$ { deny all; }
+  location ~ ^/familiagraph/config(\.local)?\.php$ { deny all; }
+  ```
+
+  Lebih aman lagi: simpan cadangan di luar folder web dengan `define('BACKUP_DIR', '/path/di/luar/web/');` di `config.local.php`.
+  Menu 🕘 Riwayat menampilkan peringatan merah bila folder cadangan ternyata dapat dibuka dari browser.
+
 ## Pemecahan masalah
 
 - **"Koneksi database gagal" / halaman pemasangan gagal** → pastikan MySQL menyala, lalu cocokkan `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`. Port 3306 vs 3307 adalah penyebab paling umum.
 - **Foto gagal diunggah** → beri izin tulis pada folder `uploads/`; periksa `upload_max_filesize` di php.ini (≥ 2M).
+  Pesan "Foto tidak dapat diproses" berarti berkasnya rusak atau formatnya tidak dikenali: simpan ulang sebagai JPG/PNG.
+- **Setelah memperbarui ke versi ini koneksi database gagal** → port bawaan kini 3306. Jika MySQL Anda memakai 3307,
+  buat `config.local.php` berisi `<?php define('DB_PORT', 3307);`.
 - **Lupa kata sandi** → `php tools/reset_password.php admin KataSandiBaru123`
 - **Mengganti server / pindah komputer** → unduh cadangan JSON dari Beranda; salin juga folder `uploads/`.
 

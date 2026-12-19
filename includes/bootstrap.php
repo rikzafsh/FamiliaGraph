@@ -8,8 +8,40 @@ require_once __DIR__ . '/response.php';
 require_once __DIR__ . '/backup.php';
 require_once __DIR__ . '/migrate.php';
 require_once __DIR__ . '/audit.php';
+require_once __DIR__ . '/image.php';
+require_once __DIR__ . '/ratelimit.php';
 
 date_default_timezone_set(APP_TIMEZONE);
+
+/* ------------------------------------------------------------------ */
+/* Header keamanan                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Kirim header keamanan HTTP.
+ *  $kind = 'page' : halaman HTML aplikasi (skrip hanya dari server ini; tidak ada skrip inline)
+ *  $kind = 'api'  : respons JSON / unduhan (tidak boleh dirender sebagai halaman sama sekali)
+ */
+function sendSecurityHeaders(string $kind = 'page'): void
+{
+    if (PHP_SAPI === 'cli' || headers_sent()) {
+        return;
+    }
+    if ($kind === 'api') {
+        $csp = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+    } else {
+        // style 'unsafe-inline' diperlukan karena antarmuka memakai atribut style="..." pada HTML yang dibuat skrip.
+        // Skrip tetap ketat: hanya berkas .js dari server ini (tanpa skrip inline maupun eval).
+        $csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+             . "connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+    }
+    header('Content-Security-Policy: ' . $csp);
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: SAMEORIGIN');
+    header('Referrer-Policy: same-origin');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()');
+    header('Cross-Origin-Opener-Policy: same-origin');
+}
 
 /* ------------------------------------------------------------------ */
 /* Database                                                             */
@@ -157,6 +189,7 @@ function apiBoot(): void
             : 'Terjadi kesalahan pada server. Pastikan database berjalan, lalu coba lagi.';
         jsonResponse(['success' => false, 'message' => $msg], 500);
     });
+    sendSecurityHeaders('api');
     startSession();
 }
 

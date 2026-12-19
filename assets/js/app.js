@@ -1911,7 +1911,22 @@
                 <div class="muted small">${esc(fmtTime(f.waktu.replace('T', ' ')))} · ${fmtSize(f.size)}</div></div>
                 <a class="btn btn-light btn-sm" href="${API.backup}?action=download&file=${encodeURIComponent(f.name)}">⬇ Unduh</a></li>`).join('')
                 : '<li class="muted">Belum ada cadangan di server.</li>';
+            checkBackupExposure(!!j.folder_bawaan);
         } catch (err) { $('#backup-list').innerHTML = `<li class="muted">${esc(err.message)}</li>`; }
+    }
+
+    // Cadangan berisi seluruh data. .htaccess hanya berlaku di Apache, jadi uji apakah folder cadangan bawaan
+    // ternyata dapat dibuka langsung dari browser (mis. di Nginx) dan beri tahu admin bila demikian.
+    async function checkBackupExposure(isDefaultDir) {
+        const box = $('#backup-exposed');
+        if (!box) return;
+        box.hidden = true;
+        if (!isDefaultDir) return;
+        try {
+            const res = await fetch('backups/akses-uji.txt?_=' + Date.now(), { credentials: 'omit', cache: 'no-store' });
+            const text = res.ok ? await res.text() : '';
+            box.hidden = text.indexOf('familiagraph-uji-akses') === -1;
+        } catch (e) { /* tidak dapat diuji: anggap aman */ }
     }
 
     async function loadHistory(reset) {
