@@ -12,7 +12,12 @@
 const FG_ORANG_COLS = [
     'nama_lengkap', 'nama_panggilan', 'tahun_lahir', 'tahun_wafat', 'masih_hidup', 'gelar_depan', 'gelar_belakang',
     'alamat', 'id_ayah', 'id_ibu', 'hubungan_ayah', 'hubungan_ibu', 'foto', 'catatan', 'anak_ke', 'jenis_kelamin',
+    // skema v5 (tanggal & tempat). Riwayat yang dicatat sebelum v5 tidak memiliki kolom ini.
+    'bulan_lahir', 'hari_lahir', 'tempat_lahir', 'lahir_kira', 'bulan_wafat', 'hari_wafat', 'tempat_wafat', 'wafat_kira',
 ];
+const FG_ORANG_COLS_V5 = ['bulan_lahir', 'hari_lahir', 'tempat_lahir', 'lahir_kira', 'bulan_wafat', 'hari_wafat', 'tempat_wafat', 'wafat_kira'];
+/** Nilai kolom bila tidak ada di snapshot lama (selain yang tercantum: null). */
+const FG_ORANG_COL_DEFAULTS = ['lahir_kira' => '0', 'wafat_kira' => '0'];
 const FG_NIKAH_COLS = ['id_suami', 'id_istri', 'tahun_menikah', 'catatan', 'status', 'tahun_cerai'];
 
 /** Potong teks dengan aman untuk UTF-8. */
@@ -78,9 +83,55 @@ function snapDeleteOrang(PDO $pdo, int $id): array
     return ['orang' => snapOrang($pdo, $id), 'anak_ayah' => $anakAyah, 'anak_ibu' => $anakIbu, 'pernikahan' => $nikah];
 }
 
+/**
+ * Dua snapshot sama? Kolom yang tidak ada di salah satunya (snapshot dari sebelum kolom itu ditambahkan)
+ * dianggap bernilai bawaannya, sehingga riwayat lama tetap dapat diurungkan setelah pembaruan skema.
+ */
 function sameSnap($a, $b): bool
 {
-    return $a === $b;
+    if ($a === $b) {
+        return true;
+    }
+    if (!is_array($a) || !is_array($b)) {
+        return false;
+    }
+    foreach (array_unique(array_merge(array_keys($a), array_keys($b))) as $k) {
+        $def = FG_ORANG_COL_DEFAULTS[$k] ?? null;
+        $va  = array_key_exists($k, $a) ? $a[$k] : $def;
+        $vb  = array_key_exists($k, $b) ? $b[$k] : $def;
+        if ($va !== $vb) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/** Nilai satu kolom dari snapshot (bawaan bila snapshot lama belum memiliki kolom itu). */
+function snapValue(array $snap, string $col)
+{
+    return array_key_exists($col, $snap) ? $snap[$col] : (FG_ORANG_COL_DEFAULTS[$col] ?? null);
+}
+
+/** Hash snapshot cocok dengan hash yang tersimpan, termasuk hash yang dibuat sebelum kolom v5 ada. */
+function rowHashMatches(?array $snap, string $stored): bool
+{
+    if ($snap === null) {
+        return false;
+    }
+    if (rowHash($snap) === $stored) {
+        return true;
+    }
+    $legacy = $snap;
+    foreach (FG_ORANG_COLS_V5 as $c) {
+        if (!array_key_exists($c, $legacy)) {
+            continue;
+        }
+        if ($legacy[$c] !== (FG_ORANG_COL_DEFAULTS[$c] ?? null)) {
+            return false; // kolom baru sudah diisi: memang berubah sejak impor
+        }
+        unset($legacy[$c]);
+    }
+    return rowHash($legacy) === $stored;
 }
 
 function rowHash(?array $snap): string
@@ -159,7 +210,7 @@ function restoreOrangCols(PDO $pdo, int $id, array $snap, array &$warn): void
     $vals = [];
     foreach (FG_ORANG_COLS as $c) {
         $sets[] = $c . ' = ?';
-        $vals[] = $snap[$c];
+        $vals[] = snapValue($snap, $c);
     }
     $vals[] = $id;
     $pdo->prepare('UPDATE orang SET ' . implode(', ', $sets) . ' WHERE id = ?')->execute($vals);
@@ -232,7 +283,7 @@ function undoEntry(PDO $pdo, array $e): array
             $cols = array_merge(['id'], FG_ORANG_COLS);
             $vals = [$id];
             foreach (FG_ORANG_COLS as $c) {
-                $vals[] = $o[$c];
+                $vals[] = snapValue($o, $c);
             }
             $pdo->prepare('INSERT INTO orang (' . implode(', ', $cols) . ') VALUES (' . implode(', ', array_fill(0, count($cols), '?')) . ')')->execute($vals);
             foreach ($sebelum['anak_ayah'] as $cid) {
@@ -315,13 +366,13 @@ function undoImportAdd(PDO $pdo, array $after): void
 
     foreach ($nikahPairs as $pair) {
         $snap = snapPernikahan($pdo, (int) $pair[0]);
-        if ($snap === null || rowHash($snap) !== (string) $pair[1]) {
+        if (!rowHashMatches($snap, (string) $pair[1])) {
             throw new RuntimeException('Data hasil impor sudah diubah atau dihapus, sehingga impor tidak dapat diurungkan dengan aman.');
         }
     }
     foreach ($orangPairs as $pair) {
         $snap = snapOrang($pdo, (int) $pair[0]);
-        if ($snap === null || rowHash($snap) !== (string) $pair[1]) {
+        if (!rowHashMatches($snap, (string) $pair[1])) {
             throw new RuntimeException('Data hasil impor sudah diubah atau dihapus, sehingga impor tidak dapat diurungkan dengan aman.');
         }
     }

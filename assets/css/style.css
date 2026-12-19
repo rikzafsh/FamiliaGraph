@@ -513,3 +513,9 @@ li.collapsed > .branch-toggle .chev { transform: rotate(-90deg); }
 .akun-baru > summary { list-style: none; display: inline-flex; }
 .akun-baru > summary::-webkit-details-marker { display: none; }
 .akun-baru[open] > summary { margin-bottom: 10px; }
+
+/* ---------- Tanggal (tgl / bulan / tahun) ---------- */
+.date-field { margin-bottom: 4px; }
+.date-row { display: grid; grid-template-columns: 4.2em 1fr 5.6em; gap: 6px; }
+.date-row input, .date-row select { min-width: 0; }
+.check.small { font-size: .85rem; margin-top: 4px; }

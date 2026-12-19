@@ -347,15 +347,33 @@ function asset(string $path): string
                 <fieldset>
                     <legend>Kehidupan</legend>
                     <div class="grid-2">
-                        <label class="field"><span>Tahun lahir</span>
-                            <input type="number" id="f-tahun-lahir" min="1000" max="2100" inputmode="numeric" placeholder="mis. 1980"></label>
-                        <label class="field"><span>Anak ke-</span>
-                            <input type="number" id="f-anak-ke" min="1" max="60" inputmode="numeric">
-                            <small class="hint" id="anak-hint" hidden></small></label>
+                    <div class="field date-field"><span>Tanggal lahir <small class="muted">(boleh hanya tahun)</small></span>
+                        <div class="date-row">
+                            <input type="number" id="f-hari-lahir" min="1" max="31" inputmode="numeric" placeholder="Tgl" aria-label="Tanggal lahir">
+                            <select id="f-bulan-lahir" aria-label="Bulan lahir"><option value="">Bulan</option><option value="1">Januari</option><option value="2">Februari</option><option value="3">Maret</option><option value="4">April</option><option value="5">Mei</option><option value="6">Juni</option><option value="7">Juli</option><option value="8">Agustus</option><option value="9">September</option><option value="10">Oktober</option><option value="11">November</option><option value="12">Desember</option></select>
+                            <input type="number" id="f-tahun-lahir" min="1000" max="2100" inputmode="numeric" placeholder="Tahun" aria-label="Tahun lahir">
+                        </div>
+                        <label class="check small"><input type="checkbox" id="f-lahir-kira"><span>Perkiraan (tanggal tidak pasti)</span></label>
                     </div>
+                    <label class="field"><span>Tempat lahir</span>
+                        <input type="text" id="f-tempat-lahir" maxlength="150" placeholder="mis. Bandung" autocomplete="off"></label>
+                    </div>
+                    <label class="field" style="max-width:200px"><span>Anak ke-</span>
+                        <input type="number" id="f-anak-ke" min="1" max="60" inputmode="numeric">
+                        <small class="hint" id="anak-hint" hidden></small></label>
                     <label class="check"><input type="checkbox" id="f-masih-hidup" checked><span>Masih hidup</span></label>
-                    <label class="field" id="wrap-wafat" hidden><span>Tahun wafat</span>
-                        <input type="number" id="f-tahun-wafat" min="1000" max="2100" inputmode="numeric"></label>
+                    <div class="grid-2" id="wrap-wafat" hidden>
+                    <div class="field date-field"><span>Tanggal wafat <small class="muted">(boleh hanya tahun)</small></span>
+                        <div class="date-row">
+                            <input type="number" id="f-hari-wafat" min="1" max="31" inputmode="numeric" placeholder="Tgl" aria-label="Tanggal wafat">
+                            <select id="f-bulan-wafat" aria-label="Bulan wafat"><option value="">Bulan</option><option value="1">Januari</option><option value="2">Februari</option><option value="3">Maret</option><option value="4">April</option><option value="5">Mei</option><option value="6">Juni</option><option value="7">Juli</option><option value="8">Agustus</option><option value="9">September</option><option value="10">Oktober</option><option value="11">November</option><option value="12">Desember</option></select>
+                            <input type="number" id="f-tahun-wafat" min="1000" max="2100" inputmode="numeric" placeholder="Tahun" aria-label="Tahun wafat">
+                        </div>
+                        <label class="check small"><input type="checkbox" id="f-wafat-kira"><span>Perkiraan (tanggal tidak pasti)</span></label>
+                    </div>
+                    <label class="field"><span>Tempat wafat</span>
+                        <input type="text" id="f-tempat-wafat" maxlength="150" placeholder="mis. Bandung" autocomplete="off"></label>
+                    </div>
                 </fieldset>
 
                 <fieldset>

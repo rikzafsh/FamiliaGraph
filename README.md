@@ -71,6 +71,15 @@ uploads/           foto anggota (harus dapat ditulis server)
 | `HIDE_PRIVATE_FOR_VISITORS` | sembunyikan alamat & catatan dari yang belum login |
 | `DEBUG` | `true` menampilkan detail error teknis (hanya untuk pengembangan) |
 
+## Tanggal dan tempat
+
+Tanggal lahir dan wafat boleh **sebagian**: tahun saja, bulan + tahun, atau lengkap; masing-masing dengan tempat dan
+tanda **perkiraan** (ditampilkan "± 1920" — untuk leluhur yang tanggalnya tidak pasti). Tahun tetap menjadi patokan untuk
+usia, generasi, dan urutan. Tanggal yang tidak ada di kalender (mis. 30 Februari) ditolak.
+
+Privasi: bila `HIDE_PRIVATE_FOR_VISITORS` aktif, pengunjung yang belum masuk hanya melihat **tahun** lahir orang yang
+masih hidup — tanggal dan bulannya disembunyikan, karena tanggal lahir lengkap sering dipakai untuk verifikasi identitas.
+
 ## Pindah dari/ke aplikasi silsilah lain (GEDCOM)
 
 **GEDCOM** adalah format standar yang dipahami hampir semua aplikasi silsilah (MyHeritage, FamilySearch, Ancestry,
@@ -80,7 +89,8 @@ Gramps, RootsMagic, dll.). Keduanya ada di menu 🕘 Riwayat:
   catatan konversi), lalu diimpor dengan cara yang sama seperti cadangan JSON: mode *tambah* (bisa diurungkan) atau *ganti*.
 
 Yang perlu diketahui:
-- FamiliaGraph hanya menyimpan **tahun**, sehingga tanggal lengkap dari aplikasi lain diringkas menjadi tahunnya.
+- Tanggal lahir/wafat beserta tempatnya ikut diimpor dan diekspor. Tanggal berupa rentang atau perkiraan
+  (`ABT`, `BET … AND …`, `BEF`, kalender selain Masehi) disimpan sebagai **perkiraan** (±).
   Pekerjaan (OCCU) masuk ke catatan. Sumber (SOUR) dan media tidak diimpor.
 - **Foto tidak ikut**, baik saat ekspor maupun impor: berkas gambar tidak tersimpan di dalam GEDCOM.
 - Urutan anak serta hubungan angkat/tiri disimpan juga dalam tag khusus `_FG_…`, sehingga berkas GEDCOM dari
@@ -131,7 +141,6 @@ Semua akun memiliki hak yang sama (admin). Kata sandi minimal 8 karakter dan tid
 
 ## Batasan saat ini
 - Boleh ada beberapa akun, tetapi semuanya berperan admin. Belum ada peran dengan hak berbeda (mis. kontributor yang perubahannya perlu disetujui).
-- Tanggal disimpan sebagai tahun saja (tanpa tanggal/bulan dan tempat lahir).
 - Hubungan kekerabatan mencakup sedarah, pasangan, dan ipar/mertua/menantu; relasi berlapis (mis. ipar dari ipar) dinyatakan "belum ditemukan".
 
 

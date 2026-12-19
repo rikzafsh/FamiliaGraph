@@ -34,7 +34,8 @@ function exportDispatch(): void
 
         $out = fopen('php://output', 'w');
         fwrite($out, "\xEF\xBB\xBF"); // BOM agar Excel membaca UTF-8 dengan benar
-        fputcsv($out, ['ID', 'Nama Lengkap', 'Nama Panggilan', 'Jenis Kelamin', 'Tahun Lahir', 'Status', 'Tahun Wafat',
+        fputcsv($out, ['ID', 'Nama Lengkap', 'Nama Panggilan', 'Jenis Kelamin', 'Tahun Lahir', 'Tanggal Lahir', 'Tempat Lahir',
+                       'Status', 'Tahun Wafat', 'Tanggal Wafat', 'Tempat Wafat',
                        'Ayah', 'Hubungan Ayah', 'Ibu', 'Hubungan Ibu', 'Anak ke', 'Alamat', 'Catatan']);
         foreach ($orang as $o) {
             fputcsv($out, [
@@ -43,8 +44,12 @@ function exportDispatch(): void
                 $o['nama_panggilan'],
                 $o['jenis_kelamin'] === 'L' ? 'Laki-laki' : 'Perempuan',
                 $o['tahun_lahir'],
+                tanggalIso($o['tahun_lahir'], $o['bulan_lahir'], $o['hari_lahir'], $o['lahir_kira']),
+                $o['tempat_lahir'],
                 $o['masih_hidup'] ? 'Hidup' : 'Wafat',
                 $o['tahun_wafat'],
+                tanggalIso($o['tahun_wafat'], $o['bulan_wafat'], $o['hari_wafat'], $o['wafat_kira']),
+                $o['tempat_wafat'],
                 $o['id_ayah'] ? ($names[$o['id_ayah']] ?? '') : '',
                 $o['id_ayah'] ? $o['hubungan_ayah'] : '',
                 $o['id_ibu'] ? ($names[$o['id_ibu']] ?? '') : '',

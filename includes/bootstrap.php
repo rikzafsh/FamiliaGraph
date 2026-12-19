@@ -11,6 +11,7 @@ require_once __DIR__ . '/audit.php';
 require_once __DIR__ . '/image.php';
 require_once __DIR__ . '/ratelimit.php';
 require_once __DIR__ . '/akun.php';
+require_once __DIR__ . '/tanggal.php';
 
 date_default_timezone_set(APP_TIMEZONE);
 
@@ -245,9 +246,13 @@ function textLen(string $s): int
 /** Ubah baris database menjadi tipe data yang rapi untuk JSON. */
 function normalizeOrang(array $r): array
 {
-    foreach (['id', 'id_ayah', 'id_ibu', 'tahun_lahir', 'tahun_wafat', 'anak_ke'] as $k) {
+    foreach (['id', 'id_ayah', 'id_ibu', 'tahun_lahir', 'tahun_wafat', 'anak_ke', 'bulan_lahir', 'hari_lahir', 'bulan_wafat', 'hari_wafat'] as $k) {
         $r[$k] = (!isset($r[$k]) || $r[$k] === '') ? null : (int) $r[$k];
     }
+    $r['tempat_lahir'] = isset($r['tempat_lahir']) && $r['tempat_lahir'] !== '' ? $r['tempat_lahir'] : null;
+    $r['tempat_wafat'] = isset($r['tempat_wafat']) && $r['tempat_wafat'] !== '' ? $r['tempat_wafat'] : null;
+    $r['lahir_kira']   = ((int) ($r['lahir_kira'] ?? 0)) === 1;
+    $r['wafat_kira']   = ((int) ($r['wafat_kira'] ?? 0)) === 1;
     $r['hubungan_ayah'] = $r['hubungan_ayah'] ?? 'kandung';
     $r['hubungan_ibu']  = $r['hubungan_ibu'] ?? 'kandung';
     $r['masih_hidup'] = ((int) ($r['masih_hidup'] ?? 1)) === 1;
@@ -264,12 +269,19 @@ function normalizePernikahan(array $r): array
     return $r;
 }
 
-/** Sembunyikan data pribadi bila pengunjung belum login. */
+/**
+ * Sembunyikan data pribadi bila pengunjung belum login: alamat, catatan, dan — untuk orang yang masih hidup —
+ * tanggal & bulan lahir (tanggal lahir lengkap sering dipakai sebagai data verifikasi identitas). Tahun tetap tampil.
+ */
 function applyPrivacy(array $orang): array
 {
     if (!isLoggedIn() && HIDE_PRIVATE_FOR_VISITORS) {
         $orang['alamat']  = null;
         $orang['catatan'] = null;
+        if (!empty($orang['masih_hidup'])) {
+            $orang['hari_lahir']  = null;
+            $orang['bulan_lahir'] = null;
+        }
     }
     return $orang;
 }

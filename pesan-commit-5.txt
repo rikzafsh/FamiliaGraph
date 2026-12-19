@@ -1,0 +1,23 @@
+Tambah tanggal lengkap, tempat, dan tanda perkiraan untuk lahir & wafat
+
+- Migrasi skema v5 (hanya menambah kolom, semuanya boleh kosong):
+  bulan_/hari_/tempat_lahir, lahir_kira, dan pasangannya untuk wafat.
+  Tahun tetap menjadi patokan usia, generasi, urutan, dan suksesi.
+- Tanggal boleh sebagian (tahun / bulan+tahun / lengkap) dan divalidasi
+  di browser maupun server (includes/tanggal.php): tanggal yang tidak ada
+  di kalender ditolak, wafat tidak boleh sebelum lahir sampai tingkat
+  hari.
+- Formulir anggota: isian tanggal-bulan-tahun, tempat, dan "perkiraan"
+  untuk lahir dan wafat. Detail menampilkan "± 12 Maret 1966 di Bandung".
+- Privasi: pengunjung yang belum masuk hanya melihat tahun lahir orang
+  yang masih hidup (tanggal & bulan disembunyikan).
+- Riwayat/Urungkan: snapshot yang dicatat sebelum v5 (tanpa kolom baru)
+  dianggap bernilai bawaan, sehingga riwayat lama tetap dapat diurungkan
+  (sameSnap, snapValue, rowHashMatches).
+- Impor/ekspor JSON dan CSV membawa kolom baru (CSV: "sekitar
+  1966-03-12" untuk tanggal perkiraan).
+- GEDCOM: ekspor DATE lengkap ("ABT 12 MAR 1966") + PLAC; impor tidak
+  lagi meringkas tanggal menjadi tahun. ABT/CAL/EST/BEF/AFT/BET/FROM/INT,
+  kalender non-Masehi, dan teks bebas menjadi perkiraan.
+- Tes: selftest (validasi, penyimpanan, privasi, CSV, urungkan riwayat
+  pra-v5) dan Playwright (isi tanggal & tempat, tolak 31 April).

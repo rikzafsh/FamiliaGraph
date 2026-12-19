@@ -528,6 +528,47 @@ try {
         && (int) one($pdo, 'SELECT COUNT(*) FROM pernikahan') === $jmlNikah);
     $r = call('importDispatch', 'gedcom', ['payload' => 'bukan gedcom']);
     ok('berkas yang bukan GEDCOM ditolak (422)', $r['status'] === 422, $r['status']);
+
+    /* ============ Tanggal & tempat ============ */
+    section('Tanggal lengkap, tempat, perkiraan, dan kompatibilitas riwayat lama');
+    $r = call('orangDispatch', 'save', ['nama_lengkap' => 'Uji Tanggal', 'jenis_kelamin' => 'P', 'tahun_lahir' => '1990', 'bulan_lahir' => '2',
+        'hari_lahir' => '30']);
+    ok('tanggal yang tidak ada di kalender ditolak (30 Februari)', $r['status'] === 422 && strpos(msg($r), 'kalender') !== false, msg($r));
+    $r = call('orangDispatch', 'save', ['nama_lengkap' => 'Uji Tanggal', 'jenis_kelamin' => 'P', 'hari_lahir' => '5']);
+    ok('tanggal tanpa bulan/tahun ditolak', $r['status'] === 422, $r['status']);
+    $r = call('orangDispatch', 'save', ['nama_lengkap' => 'Uji Tanggal', 'jenis_kelamin' => 'P', 'masih_hidup' => '0',
+        'tahun_lahir' => '1990', 'bulan_lahir' => '6', 'hari_lahir' => '15', 'tahun_wafat' => '1990', 'bulan_wafat' => '3']);
+    ok('wafat sebelum lahir pada tahun yang sama ditolak', $r['status'] === 422, msg($r));
+    $r = call('orangDispatch', 'save', ['nama_lengkap' => 'Uji Tanggal', 'jenis_kelamin' => 'P', 'tahun_lahir' => '1990', 'bulan_lahir' => '2',
+        'hari_lahir' => '28', 'tempat_lahir' => 'Bandung', 'lahir_kira' => '1']);
+    $idTgl = (int) ($r['json']['id'] ?? 0);
+    $row   = rows($pdo, 'SELECT * FROM orang WHERE id = ?', [$idTgl])[0] ?? [];
+    ok('tanggal lengkap, tempat, dan perkiraan tersimpan', $r['status'] === 200 && (int) ($row['bulan_lahir'] ?? 0) === 2
+        && (int) $row['hari_lahir'] === 28 && $row['tempat_lahir'] === 'Bandung' && (int) $row['lahir_kira'] === 1, msg($r));
+
+    $simpan = $_SESSION;
+    $_SESSION = [];
+    $r = call('orangDispatch', 'get', [], ['get' => ['id' => $idTgl]]);
+    ok('pengunjung melihat tahun lahir orang yang masih hidup, tetapi tidak tanggal & bulannya',
+        $r['status'] === 200 && $r['json']['data']['tahun_lahir'] === 1990 && $r['json']['data']['bulan_lahir'] === null
+        && $r['json']['data']['hari_lahir'] === null, $r['json']['data'] ?? msg($r));
+    $_SESSION = $simpan;
+    $r = call('exportDispatch', 'x', [], ['get' => ['format' => 'csv']]);
+    ok('CSV memuat tanggal & tempat lahir', (bool) preg_match('/"?sekitar 1990-02-28"?,"?Bandung"?/', (string) $r['raw'])); // fputcsv memberi tanda kutip pada teks berspasi
+
+    // Riwayat dari sebelum skema v5 (tanpa kolom tanggal/tempat) harus tetap dapat diurungkan
+    $now    = snapOrang($pdo, $idTgl);
+    $pdo->prepare('UPDATE orang SET bulan_lahir = NULL, hari_lahir = NULL, tempat_lahir = NULL, lahir_kira = 0 WHERE id = ?')->execute([$idTgl]);
+    $now    = snapOrang($pdo, $idTgl);
+    $lama   = array_diff_key($now, array_flip(FG_ORANG_COLS_V5));
+    $before = $lama;
+    $before['nama_lengkap'] = 'Uji Tanggal Lama';
+    auditResetBatch();
+    auditLog($pdo, 'ubah', 'orang', $idTgl, 'Perubahan dari versi lama', $before, $lama);
+    $ridLama = (int) $pdo->lastInsertId();
+    $r = call('riwayatDispatch', 'undo', ['id' => $ridLama]);
+    ok('riwayat dari sebelum pembaruan skema tetap dapat diurungkan', $r['status'] === 200
+        && one($pdo, 'SELECT nama_lengkap FROM orang WHERE id = ?', [$idTgl]) === 'Uji Tanggal Lama', msg($r));
 } catch (Throwable $e) {
     $GLOBALS['fail']++;
     echo "\n[GAGAL TAK TERDUGA] " . get_class($e) . ': ' . $e->getMessage() . ' @ ' . basename($e->getFile()) . ':' . $e->getLine() . "\n";

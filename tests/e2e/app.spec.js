@@ -127,7 +127,10 @@ test('tambah anggota baru lewat formulir', async () => {
     await expect(page.locator('#modal-orang')).toHaveClass(/open/);
     await page.fill('#f-nama-lengkap', 'Uji Otomatis');
     await page.locator('#modal-orang label.radio', { hasText: 'Laki-laki' }).click();
+    await page.fill('#f-hari-lahir', '5');
+    await page.selectOption('#f-bulan-lahir', '3');
     await page.fill('#f-tahun-lahir', '2001');
+    await page.fill('#f-tempat-lahir', 'Medan');
     await page.click('#btn-save-orang');
     await expect(page.locator('#modal-orang')).not.toHaveClass(/open/);
     await expect(page.locator('#toast')).toContainText('berhasil ditambahkan');
@@ -135,6 +138,25 @@ test('tambah anggota baru lewat formulir', async () => {
     await page.fill('#search-orang', 'Uji Otomatis');
     await expect(page.locator('#tbody-orang tr')).toHaveCount(1);
     await expect(page.locator('#tbody-orang')).toContainText('Uji Otomatis');
+
+    // Detail menampilkan tanggal & tempat lahir lengkap
+    await page.locator('#tbody-orang tr', { hasText: 'Uji Otomatis' }).click();
+    await expect(page.locator('#modal-detail')).toHaveClass(/open/);
+    await expect(page.locator('#detail-content')).toContainText('5 Maret 2001 di Medan');
+    await page.locator('#modal-detail [data-close]').first().click();
+});
+
+test('formulir menolak tanggal yang tidak ada di kalender', async () => {
+    await page.locator('#view-anggota [data-action="add-person"]').click();
+    await page.fill('#f-nama-lengkap', 'Tanggal Salah');
+    await page.locator('#modal-orang label.radio', { hasText: 'Perempuan' }).click();
+    await page.fill('#f-hari-lahir', '31');
+    await page.selectOption('#f-bulan-lahir', '4');
+    await page.fill('#f-tahun-lahir', '2001');
+    await page.click('#btn-save-orang');
+    await expect(page.locator('#form-orang-error')).toContainText('tidak ada di kalender');
+    await page.locator('#modal-orang [data-close]').first().click();
+    await expect(page.locator('#modal-orang')).not.toHaveClass(/open/);
 });
 
 test('riwayat: perubahan tercatat dan dapat diurungkan', async () => {

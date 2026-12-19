@@ -38,6 +38,29 @@ function importRef(array $r, string $key): ?int
     return $v > 0 ? $v : null;
 }
 
+/** Bulan/hari dari berkas (null bila kosong atau di luar rentang). */
+function importSmall(array $r, string $key, int $min, int $max): ?int
+{
+    if (!isset($r[$key]) || $r[$key] === '' || !is_numeric($r[$key])) {
+        return null;
+    }
+    $v = (int) $r[$key];
+    return ($v >= $min && $v <= $max) ? $v : null;
+}
+
+/** Tanggal sebagian yang sah: [bulan, hari]; bagian yang tidak sah dibuang (dengan catatan). */
+function importTanggal(?int $tahun, ?int $bulan, ?int $hari, string $label, string $nama, array &$notes): array
+{
+    if ($tahun === null) {
+        return [null, null];
+    }
+    if ($hari !== null && ($bulan === null || !checkdate($bulan, $hari, $tahun))) {
+        $notes[] = "Tanggal $label $nama dibuang karena tidak ada di kalender (tahunnya tetap disimpan).";
+        $hari = null;
+    }
+    return [$bulan, $hari];
+}
+
 function importBool($v): int
 {
     if ($v === false || $v === 0 || $v === '0' || $v === 'false') {
@@ -135,6 +158,9 @@ function importParse(string $json): array
             $wafat   = null;
             $notes[] = "Tahun wafat $nama dibuang karena lebih awal dari tahun lahir.";
         }
+        [$bLahir, $hLahir] = importTanggal($lahir, importSmall($r, 'bulan_lahir', 1, 12), importSmall($r, 'hari_lahir', 1, 31), 'lahir', $nama, $notes);
+        [$bWafat, $hWafat] = $hidup ? [null, null]
+            : importTanggal($wafat, importSmall($r, 'bulan_wafat', 1, 12), importSmall($r, 'hari_wafat', 1, 31), 'wafat', $nama, $notes);
         $anakKe = (isset($r['anak_ke']) && is_numeric($r['anak_ke'])) ? (int) $r['anak_ke'] : null;
         if ($anakKe !== null && ($anakKe < 1 || $anakKe > 60)) {
             $anakKe = null;
@@ -158,6 +184,14 @@ function importParse(string $json): array
             'id_ibu'         => importRef($r, 'id_ibu'),
             'hubungan_ayah'  => importEnum($r, 'hubungan_ayah', ['kandung', 'angkat', 'tiri'], 'kandung'),
             'hubungan_ibu'   => importEnum($r, 'hubungan_ibu', ['kandung', 'angkat', 'tiri'], 'kandung'),
+            'bulan_lahir'    => $bLahir,
+            'hari_lahir'     => $hLahir,
+            'tempat_lahir'   => importText($r, 'tempat_lahir', 150),
+            'lahir_kira'     => $lahir !== null ? importBool($r['lahir_kira'] ?? 0) : 0,
+            'bulan_wafat'    => $bWafat,
+            'hari_wafat'     => $hWafat,
+            'tempat_wafat'   => $hidup ? null : importText($r, 'tempat_wafat', 150),
+            'wafat_kira'     => (!$hidup && $wafat !== null) ? importBool($r['wafat_kira'] ?? 0) : 0,
         ];
     }
 
@@ -263,7 +297,8 @@ function importApply(PDO $pdo, array $orang, array $nikah, string $mode, bool $s
         $stats['cadangan'] = writeBackupFile($pdo, 'pra-impor'); // gagal -> impor dibatalkan
     }
 
-    $cols    = ['nama_lengkap', 'nama_panggilan', 'tahun_lahir', 'tahun_wafat', 'masih_hidup', 'gelar_depan', 'gelar_belakang', 'alamat', 'foto', 'catatan', 'anak_ke', 'jenis_kelamin'];
+    $cols    = ['nama_lengkap', 'nama_panggilan', 'tahun_lahir', 'tahun_wafat', 'masih_hidup', 'gelar_depan', 'gelar_belakang', 'alamat', 'foto', 'catatan', 'anak_ke', 'jenis_kelamin',
+                'bulan_lahir', 'hari_lahir', 'tempat_lahir', 'lahir_kira', 'bulan_wafat', 'hari_wafat', 'tempat_wafat', 'wafat_kira'];
     $marks   = implode(', ', array_fill(0, count($cols), '?'));
     $sqlAuto = 'INSERT INTO orang (' . implode(', ', $cols) . ') VALUES (' . $marks . ')';
     $sqlId   = 'INSERT INTO orang (id, ' . implode(', ', $cols) . ') VALUES (?, ' . $marks . ')';

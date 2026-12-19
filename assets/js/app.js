@@ -36,6 +36,18 @@
     function safeStore(key, val) { try { localStorage.setItem(key, val); } catch (e) { /* abaikan */ } }
 
     let toastTimer;
+    const BULAN_PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+    // "± 12 Maret 1966 di Bandung" dari tanggal sebagian (tahun / bulan+tahun / lengkap) dan tempat
+    function eventText(p, ev) {
+        const y = p['tahun_' + ev], b = p['bulan_' + ev], h = p['hari_' + ev], tempat = p['tempat_' + ev];
+        let d = '';
+        if (y != null) d = (b ? (h ? h + ' ' : '') + BULAN_PANJANG[b - 1] + ' ' : '') + y;
+        if (d && p[ev + '_kira']) d = '± ' + d;
+        if (tempat) d = d ? d + ' di ' + tempat : tempat;
+        return d;
+    }
+
     function toast(msg, isError) {
         const t = $('#toast');
         t.textContent = msg;
@@ -1262,7 +1274,8 @@
     const fo = {}; // cache elemen form
     function cacheFormEls() {
         ['id', 'gelar-depan', 'gelar-belakang', 'nama-lengkap', 'nama-panggilan', 'tahun-lahir', 'anak-ke', 'masih-hidup', 'tahun-wafat',
-            'id-ayah', 'id-ibu', 'hub-ayah', 'hub-ibu', 'parent-any', 'alamat', 'catatan', 'foto', 'foto-preview'].forEach((k) => { fo[k] = $('#f-' + k); });
+            'id-ayah', 'id-ibu', 'hub-ayah', 'hub-ibu', 'parent-any', 'alamat', 'catatan', 'foto', 'foto-preview',
+            'hari-lahir', 'bulan-lahir', 'tempat-lahir', 'lahir-kira', 'hari-wafat', 'bulan-wafat', 'tempat-wafat', 'wafat-kira'].forEach((k) => { fo[k] = $('#f-' + k); });
         fo.preview = $('#foto-preview');
     }
 
@@ -1337,6 +1350,12 @@
         fo['anak-ke'].value = p && p.anak_ke != null ? p.anak_ke : '';
         fo['masih-hidup'].checked = p ? p.masih_hidup : true;
         fo['tahun-wafat'].value = p && p.tahun_wafat != null ? p.tahun_wafat : '';
+        ['lahir', 'wafat'].forEach((ev) => {
+            fo['hari-' + ev].value = p && p['hari_' + ev] != null ? p['hari_' + ev] : '';
+            fo['bulan-' + ev].value = p && p['bulan_' + ev] != null ? String(p['bulan_' + ev]) : '';
+            fo['tempat-' + ev].value = p ? p['tempat_' + ev] || '' : '';
+            fo[ev + '-kira'].checked = !!(p && p[ev + '_kira']);
+        });
         $('#wrap-wafat').hidden = fo['masih-hidup'].checked;
         fo.alamat.value = p ? p.alamat || '' : '';
         fo.catatan.value = p ? p.catatan || '' : '';
@@ -1375,6 +1394,17 @@
             if (y !== null && (!Number.isInteger(y) || y < 1000 || y > 2100)) errs.push('Tahun ' + n + ' harus antara 1000 dan 2100');
         });
         if (lahir !== null && wafat !== null && wafat < lahir) errs.push('Tahun wafat tidak boleh sebelum tahun lahir');
+        [['lahir', lahir, v.bulan_lahir, v.hari_lahir], ['wafat', wafat, v.bulan_wafat, v.hari_wafat]].forEach(([n, y, b, h]) => {
+            const bl = b === '' ? null : Number(b), hr = h === '' ? null : Number(h);
+            if (hr !== null && (!Number.isInteger(hr) || hr < 1 || hr > 31)) errs.push('Tanggal ' + n + ' harus antara 1 dan 31');
+            else if (hr !== null && bl === null) errs.push('Pilih bulan ' + n + ' bila tanggalnya diisi');
+            else if (bl !== null && y === null) errs.push('Isi tahun ' + n + ' bila bulannya diisi');
+            else if (hr !== null && y !== null && new Date(y, bl - 1, hr).getDate() !== hr) errs.push(`Tanggal ${n} ${hr} ${BULAN_PANJANG[bl - 1]} ${y} tidak ada di kalender`);
+        });
+        if (lahir !== null && wafat !== null && wafat === lahir && v.bulan_lahir && v.bulan_wafat) {
+            const a = [Number(v.bulan_lahir), Number(v.hari_lahir || 0)], b = [Number(v.bulan_wafat), Number(v.hari_wafat || 0)];
+            if (b[0] < a[0] || (b[0] === a[0] && a[1] && b[1] && b[1] < a[1])) errs.push('Tanggal wafat tidak boleh sebelum tanggal lahir');
+        }
         [['Ayah', v.id_ayah], ['Ibu', v.id_ibu]].forEach(([lbl, pid]) => {
             const par = pid ? person(pid) : null;
             if (par && par.tahun_lahir != null && lahir !== null && par.tahun_lahir >= lahir) {
@@ -1399,6 +1429,9 @@
             tahun_lahir: fo['tahun-lahir'].value.trim(),
             tahun_wafat: fo['masih-hidup'].checked ? '' : fo['tahun-wafat'].value.trim(),
             id_ayah: fo['id-ayah'].value, id_ibu: fo['id-ibu'].value,
+            bulan_lahir: fo['bulan-lahir'].value, hari_lahir: fo['hari-lahir'].value.trim(),
+            bulan_wafat: fo['masih-hidup'].checked ? '' : fo['bulan-wafat'].value,
+            hari_wafat: fo['masih-hidup'].checked ? '' : fo['hari-wafat'].value.trim(),
         };
         const errs = validatePerson(v);
         if (errs.length) { showFormError('form-orang-error', errs.join('. ') + '.'); if (!v.nama_lengkap) fo['nama-lengkap'].focus(); return; }
@@ -1414,6 +1447,14 @@
         fd.set('anak_ke', fo['anak-ke'].value.trim());
         fd.set('masih_hidup', fo['masih-hidup'].checked ? '1' : '0');
         fd.set('tahun_wafat', v.tahun_wafat);
+        fd.set('bulan_lahir', v.bulan_lahir);
+        fd.set('hari_lahir', v.hari_lahir);
+        fd.set('tempat_lahir', fo['tempat-lahir'].value.trim());
+        fd.set('lahir_kira', fo['lahir-kira'].checked ? '1' : '0');
+        fd.set('bulan_wafat', v.bulan_wafat);
+        fd.set('hari_wafat', v.hari_wafat);
+        fd.set('tempat_wafat', fo['masih-hidup'].checked ? '' : fo['tempat-wafat'].value.trim());
+        fd.set('wafat_kira', !fo['masih-hidup'].checked && fo['wafat-kira'].checked ? '1' : '0');
         fd.set('id_ayah', v.id_ayah);
         fd.set('id_ibu', v.id_ibu);
         fd.set('hubungan_ayah', v.id_ayah ? fo['hub-ayah'].value : 'kandung');
@@ -1553,6 +1594,8 @@
             ? '⚮ ' + (sp.tahun ? sp.tahun + '–' : '') + (sp.tahunCerai != null ? sp.tahunCerai : 'cerai')
             : (sp.tahun ? '⚭ ' + sp.tahun : '⚭'));
 
+        const lahirTxt = eventText(p, 'lahir');
+        const wafatTxt = eventText(p, 'wafat');
         $('#detail-title').textContent = 'Detail anggota';
         $('#detail-content').innerHTML = `
             <div class="detail-head">${avatar(p, 'avatar-lg')}
@@ -1562,7 +1605,9 @@
                         <span class="badge ${p.masih_hidup ? 'badge-alive' : 'badge-dead'}">${p.masih_hidup ? 'Masih hidup' : 'Sudah wafat'}</span>
                         ${age !== null ? `<span class="badge badge-dead">${age} tahun${p.masih_hidup ? '' : ' (saat wafat)'}</span>` : ''}</div></div></div>
             <dl class="facts">
-                <dt>Tahun</dt><dd>${esc(FG.yearsLabel(p) || '—')}</dd>
+                ${lahirTxt ? `<dt>Lahir</dt><dd>${esc(lahirTxt)}</dd>` : ''}
+                ${!p.masih_hidup ? `<dt>Wafat</dt><dd>${esc(wafatTxt || 'tanggal tidak diketahui')}</dd>` : ''}
+                ${!lahirTxt && p.masih_hidup ? `<dt>Tahun</dt><dd>—</dd>` : ''}
                 ${p.anak_ke ? `<dt>Anak ke-</dt><dd>${p.anak_ke}</dd>` : ''}
                 ${p.alamat ? `<dt>Alamat</dt><dd>${esc(p.alamat)}</dd>` : ''}
                 ${p.catatan ? `<dt>Catatan</dt><dd>${esc(p.catatan)}</dd>` : ''}
@@ -1761,6 +1806,17 @@
             if (y !== null && (!Number.isInteger(y) || y < 1000 || y > 2100)) errs.push('Tahun ' + n + ' harus antara 1000 dan 2100');
         });
         if (lahir !== null && wafat !== null && wafat < lahir) errs.push('Tahun wafat tidak boleh sebelum tahun lahir');
+        [['lahir', lahir, v.bulan_lahir, v.hari_lahir], ['wafat', wafat, v.bulan_wafat, v.hari_wafat]].forEach(([n, y, b, h]) => {
+            const bl = b === '' ? null : Number(b), hr = h === '' ? null : Number(h);
+            if (hr !== null && (!Number.isInteger(hr) || hr < 1 || hr > 31)) errs.push('Tanggal ' + n + ' harus antara 1 dan 31');
+            else if (hr !== null && bl === null) errs.push('Pilih bulan ' + n + ' bila tanggalnya diisi');
+            else if (bl !== null && y === null) errs.push('Isi tahun ' + n + ' bila bulannya diisi');
+            else if (hr !== null && y !== null && new Date(y, bl - 1, hr).getDate() !== hr) errs.push(`Tanggal ${n} ${hr} ${BULAN_PANJANG[bl - 1]} ${y} tidak ada di kalender`);
+        });
+        if (lahir !== null && wafat !== null && wafat === lahir && v.bulan_lahir && v.bulan_wafat) {
+            const a = [Number(v.bulan_lahir), Number(v.hari_lahir || 0)], b = [Number(v.bulan_wafat), Number(v.hari_wafat || 0)];
+            if (b[0] < a[0] || (b[0] === a[0] && a[1] && b[1] && b[1] < a[1])) errs.push('Tanggal wafat tidak boleh sebelum tanggal lahir');
+        }
         if ((kind === 'ayah' || kind === 'ibu') && lahir !== null && me.tahun_lahir != null && lahir >= me.tahun_lahir) {
             errs.push(`Tahun lahir ${kind} (${lahir}) harus lebih awal dari tahun lahir ${me.nama_lengkap.split(' ')[0]} (${me.tahun_lahir})`);
         }
@@ -1888,6 +1944,8 @@
         nama_lengkap: 'Nama lengkap', nama_panggilan: 'Nama panggilan', tahun_lahir: 'Tahun lahir', tahun_wafat: 'Tahun wafat',
         masih_hidup: 'Masih hidup', gelar_depan: 'Gelar depan', gelar_belakang: 'Gelar belakang', alamat: 'Alamat',
         id_ayah: 'Ayah', id_ibu: 'Ibu', hubungan_ayah: 'Hubungan dengan ayah', hubungan_ibu: 'Hubungan dengan ibu', foto: 'Foto',
+        hari_lahir: 'Tanggal lahir', bulan_lahir: 'Bulan lahir', tempat_lahir: 'Tempat lahir', lahir_kira: 'Lahir (perkiraan)',
+        hari_wafat: 'Tanggal wafat', bulan_wafat: 'Bulan wafat', tempat_wafat: 'Tempat wafat', wafat_kira: 'Wafat (perkiraan)',
         catatan: 'Catatan', anak_ke: 'Anak ke-', jenis_kelamin: 'Jenis kelamin', id_suami: 'Pasangan 1', id_istri: 'Pasangan 2',
         tahun_menikah: 'Tahun menikah', status: 'Status', tahun_cerai: 'Tahun cerai',
     };
@@ -2001,7 +2059,8 @@
     function fmtField(key, v) {
         if (v === null || v === undefined || v === '') return '—';
         if (key === 'id_ayah' || key === 'id_ibu' || key === 'id_suami' || key === 'id_istri') { const q = person(Number(v)); return q ? q.nama_lengkap : '#' + v; }
-        if (key === 'masih_hidup') return v === '1' ? 'Ya' : 'Tidak';
+        if (key === 'masih_hidup' || key === 'lahir_kira' || key === 'wafat_kira') return v === '1' ? 'Ya' : 'Tidak';
+        if ((key === 'bulan_lahir' || key === 'bulan_wafat') && BULAN_PANJANG[Number(v) - 1]) return BULAN_PANJANG[Number(v) - 1];
         if (key === 'jenis_kelamin') return v === 'L' ? 'Laki-laki' : 'Perempuan';
         return String(v);
     }

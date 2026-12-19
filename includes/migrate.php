@@ -13,10 +13,11 @@
  * Versi 2: hubungan anak (kandung/angkat/tiri), status pernikahan (menikah/cerai), riwayat perubahan.
  * Versi 3: tabel login_gagal (pembatasan percobaan login yang tidak bisa dihindari dengan membuang cookie).
  * Versi 4: pengguna.sesi_versi (sesi lama tidak berlaku setelah sandi diganti/akun dihapus) dan pengguna.terakhir_masuk.
+ * Versi 5: tanggal lengkap (bulan/hari, boleh sebagian), tempat, dan tanda perkiraan untuk lahir & wafat.
  */
 require_once __DIR__ . '/backup.php';
 
-const FG_SCHEMA_VERSION = 4;
+const FG_SCHEMA_VERSION = 5;
 
 function dbHasTable(PDO $pdo, string $table): bool
 {
@@ -120,6 +121,19 @@ function migrationSteps(): array
                 // sesi yang menyimpan versi lama otomatis dianggap keluar.
                 addColumnIfMissing($pdo, 'pengguna', 'sesi_versi', 'INT UNSIGNED NOT NULL DEFAULT 0');
                 addColumnIfMissing($pdo, 'pengguna', 'terakhir_masuk', 'TIMESTAMP NULL DEFAULT NULL');
+            },
+        ],
+        [
+            'version' => 5,
+            'name'    => 'Tanggal, tempat, dan perkiraan untuk lahir & wafat',
+            'run'     => function (PDO $pdo) {
+                // Semua kolom baru boleh kosong: data lama tetap hanya bertahun, tanpa perubahan.
+                foreach (['lahir', 'wafat'] as $e) {
+                    addColumnIfMissing($pdo, 'orang', 'bulan_' . $e, 'TINYINT UNSIGNED NULL');
+                    addColumnIfMissing($pdo, 'orang', 'hari_' . $e, 'TINYINT UNSIGNED NULL');
+                    addColumnIfMissing($pdo, 'orang', 'tempat_' . $e, 'VARCHAR(150) NULL');
+                    addColumnIfMissing($pdo, 'orang', $e . '_kira', 'TINYINT(1) NOT NULL DEFAULT 0');
+                }
             },
         ],
     ];

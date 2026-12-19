@@ -10,10 +10,45 @@
  *
  * Impor: berkas GEDCOM diubah menjadi struktur yang sama dengan cadangan JSON FamiliaGraph, lalu diproses oleh
  *        importer biasa (includes/importer.php) — dengan validasi, deteksi orang ganda, dan Urungkan yang sama.
- *        FamiliaGraph hanya menyimpan TAHUN, sehingga tanggal lengkap diringkas menjadi tahunnya.
+ *        Tanggal disimpan sebagai tahun + bulan + hari (boleh sebagian) + tanda perkiraan; rentang/kalender lain
+ *        diringkas (mis. "BET 1900 AND 1910" menjadi perkiraan 1900).
  */
 
 const FG_GEDCOM_SOURCE = 'FamiliaGraph';
+const FG_GEDCOM_BULAN  = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+/** Nilai DATE GEDCOM dari tanggal sebagian: "1966", "MAR 1966", "12 MAR 1966", diawali "ABT " bila perkiraan. */
+function gedDateValue(?int $tahun, ?int $bulan, ?int $hari, bool $kira): ?string
+{
+    if ($tahun === null) {
+        return null;
+    }
+    $s = (string) $tahun;
+    if ($bulan !== null && $bulan >= 1 && $bulan <= 12) {
+        $s = FG_GEDCOM_BULAN[$bulan - 1] . ' ' . $s;
+        if ($hari !== null) {
+            $s = $hari . ' ' . $s;
+        }
+    }
+    return ($kira ? 'ABT ' : '') . $s;
+}
+
+/** Peristiwa lahir/wafat: DATE dan PLAC. Mengembalikan '' bila tidak ada isinya. */
+function gedEvent(string $tag, ?int $tahun, ?int $bulan, ?int $hari, bool $kira, ?string $tempat, bool $forceY = false): string
+{
+    $date = gedDateValue($tahun, $bulan, $hari, $kira);
+    $out  = '';
+    if ($date !== null) {
+        $out .= gedLine(2, 'DATE', $date);
+    }
+    if ($tempat !== null && $tempat !== '') {
+        $out .= gedLine(2, 'PLAC', $tempat);
+    }
+    if ($out === '') {
+        return $forceY ? gedLine(1, $tag, 'Y') : '';
+    }
+    return gedLine(1, $tag) . $out;
+}
 
 /* ================================================================== */
 /* Ekspor                                                               */
@@ -179,17 +214,11 @@ function gedcomExport(array $orang, array $pernikahan): string
             $g .= gedLine(2, 'NICK', $o['nama_panggilan']);
         }
         $g .= gedLine(1, 'SEX', $o['jenis_kelamin'] === 'P' ? 'F' : 'M');
-        if ($o['tahun_lahir'] !== null) {
-            $g .= gedLine(1, 'BIRT');
-            $g .= gedLine(2, 'DATE', (string) $o['tahun_lahir']);
-        }
-        if (!$o['masih_hidup']) {
-            if ($o['tahun_wafat'] !== null) {
-                $g .= gedLine(1, 'DEAT');
-                $g .= gedLine(2, 'DATE', (string) $o['tahun_wafat']);
-            } else {
-                $g .= gedLine(1, 'DEAT', 'Y'); // wafat, tahun tidak diketahui
-            }
+        $g .= gedEvent('BIRT', $o['tahun_lahir'], $o['bulan_lahir'] ?? null, $o['hari_lahir'] ?? null,
+            !empty($o['lahir_kira']), $o['tempat_lahir'] ?? null);
+        if (!$o['masih_hidup']) { // "1 DEAT Y" = wafat, tanggal tidak diketahui
+            $g .= gedEvent('DEAT', $o['tahun_wafat'], $o['bulan_wafat'] ?? null, $o['hari_wafat'] ?? null,
+                !empty($o['wafat_kira']), $o['tempat_wafat'] ?? null, true);
         }
         if (!empty($o['alamat'])) {
             $g .= gedLine(1, 'RESI');
@@ -393,12 +422,68 @@ function gedPtr(?string $v): ?string
 /** Tahun dari nilai DATE GEDCOM ("12 MAR 1966", "ABT 1920", "BET 1900 AND 1910", "1700/01"). */
 function gedYear(?array $event): ?int
 {
+    return gedDateParts($event)['tahun'];
+}
+
+/**
+ * Uraikan DATE GEDCOM menjadi ['tahun','bulan','hari','kira'].
+ * Bentuk tepat ("12 MAR 1966", "MAR 1966", "1966") disimpan apa adanya; ABT/CAL/EST, BEF/AFT, BET…AND, FROM…TO,
+ * dan teks bebas "(...)" ditandai perkiraan dengan memakai tanggal pertama yang disebut. Kalender selain Gregorian
+ * (@#DJULIAN@ dll.) hanya diambil tahunnya, sebagai perkiraan.
+ */
+function gedDateParts(?array $event): array
+{
+    $none = ['tahun' => null, 'bulan' => null, 'hari' => null, 'kira' => false];
     $date = $event ? gedKid($event, 'DATE') : null;
-    if (!$date || !preg_match('/(?<!\d)(\d{3,4})(?!\d)/', $date['value'], $m)) {
+    if (!$date) {
+        return $none;
+    }
+    $v    = strtoupper(trim($date['value']));
+    $kira = false;
+    if (preg_match('/^@#D(\w+)@\s*/', $v, $cal)) {
+        $v = substr($v, strlen($cal[0]));
+        if ($cal[1] !== 'GREGORIAN') {
+            $kira = true;
+            $v    = preg_replace('/[A-Z]{3,}\s+/', '', $v); // nama bulan kalender lain tidak dipakai
+        }
+    }
+    if (preg_match('/^(ABT|CAL|EST|BEF|AFT|BET|FROM|TO|INT)\b\s*/', $v, $q)) {
+        $kira = true;
+        $v    = substr($v, strlen($q[0]));
+    }
+    if (strpos($v, '(') !== false) { // tanggal berupa teks bebas, mis. "INT 1950 (sekitar lebaran)"
+        $kira = true;
+    }
+    $bulanIdx = array_flip(FG_GEDCOM_BULAN);
+    if (preg_match('/^(?:(\d{1,2})\s+)?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+(\d{3,4})(?!\d)/', $v, $m)) {
+        $tahun = (int) $m[3];
+        $bulan = $bulanIdx[$m[2]] + 1;
+        $hari  = $m[1] !== '' ? (int) $m[1] : null;
+    } elseif (preg_match('/(?<!\d)(\d{3,4})(?!\d)/', $v, $m)) {
+        $tahun = (int) $m[1];
+        $bulan = null;
+        $hari  = null;
+    } else {
+        return $none;
+    }
+    if ($tahun < 1000 || $tahun > 2100) {
+        return $none;
+    }
+    if ($hari !== null && !checkdate($bulan, $hari, $tahun)) {
+        $hari = null;
+    }
+    return ['tahun' => $tahun, 'bulan' => $bulan, 'hari' => $hari, 'kira' => $kira];
+}
+
+/** Tempat (PLAC) suatu peristiwa, atau null. */
+function gedPlace(?array $event): ?string
+{
+    $pl = $event ? gedKid($event, 'PLAC') : null;
+    $v  = $pl ? trim(preg_replace('/\s*,\s*/', ', ', $pl['value']), " ,") : '';
+    if ($v === '') {
         return null;
     }
-    $y = (int) $m[1];
-    return ($y >= 1000 && $y <= 2100) ? $y : null;
+    return function_exists('mb_substr') ? mb_substr($v, 0, 150, 'UTF-8') : substr($v, 0, 150);
 }
 
 /** Gabungkan teks catatan: NOTE langsung atau penunjuk ke rekaman NOTE. */
@@ -644,6 +729,11 @@ function gedcomToBackup(string $raw): array
             $anakKe = (int) trim($k['value']);
         }
 
+        $dl = gedDateParts($birt);
+        $dw = $wafat ? gedDateParts($deat ?: $buri) : gedDateParts(null);
+        if ($wafat && $dw['tahun'] === null && $deat && $buri) {
+            $dw = gedDateParts($buri); // tanggal wafat kosong tetapi tanggal pemakaman ada
+        }
         $orang[] = [
             'id'             => $num[$x],
             'nama_lengkap'   => $nama,
@@ -651,9 +741,17 @@ function gedcomToBackup(string $raw): array
             'gelar_depan'    => $npfx,
             'gelar_belakang' => $nsfx,
             'jenis_kelamin'  => $jk,
-            'tahun_lahir'    => gedYear($birt),
+            'tahun_lahir'    => $dl['tahun'],
+            'bulan_lahir'    => $dl['bulan'],
+            'hari_lahir'     => $dl['hari'],
+            'lahir_kira'     => $dl['kira'],
+            'tempat_lahir'   => gedPlace($birt),
             'masih_hidup'    => !$wafat,
-            'tahun_wafat'    => $wafat ? (gedYear($deat) ?? gedYear($buri)) : null,
+            'tahun_wafat'    => $dw['tahun'],
+            'bulan_wafat'    => $dw['bulan'],
+            'hari_wafat'     => $dw['hari'],
+            'wafat_kira'     => $dw['kira'],
+            'tempat_wafat'   => $wafat ? (gedPlace($deat) ?? gedPlace($buri)) : null,
             'alamat'         => $alamat,
             'catatan'        => $catatan,
             'anak_ke'        => $anakKe,
@@ -690,7 +788,7 @@ function gedcomToBackup(string $raw): array
 
     $catatan = [];
     if (!$own) {
-        $catatan[] = 'Berkas berasal dari aplikasi lain. FamiliaGraph hanya menyimpan tahun, sehingga tanggal lengkap diringkas menjadi tahunnya.';
+        $catatan[] = 'Berkas berasal dari aplikasi lain. Tanggal berupa rentang (mis. "antara 1900 dan 1910") atau kalender selain Masehi disimpan sebagai perkiraan.';
     }
     if ($tanpaNama) {
         $catatan[] = "$tanpaNama orang tidak memiliki nama di berkas dan dicatat sebagai \"(tanpa nama)\".";

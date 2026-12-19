@@ -1,5 +1,5 @@
 -- =====================================================
--- FamiliaGraph — Skema Database LENGKAP (versi 4)
+-- FamiliaGraph — Skema Database LENGKAP (versi 5)
 -- Opsional: aplikasi membuat dan memigrasi semua ini otomatis (install.php / saat pertama dibuka).
 -- Aman untuk database lama: hanya CREATE ... IF NOT EXISTS, tidak ada DROP/TRUNCATE.
 -- Pada database yang SUDAH berisi data, tidak perlu menjalankan berkas ini: cukup buka aplikasi
@@ -30,6 +30,14 @@ CREATE TABLE IF NOT EXISTS orang (
   jenis_kelamin   ENUM('L','P')     NOT NULL,
   hubungan_ayah   ENUM('kandung','angkat','tiri') NOT NULL DEFAULT 'kandung',
   hubungan_ibu    ENUM('kandung','angkat','tiri') NOT NULL DEFAULT 'kandung',
+  bulan_lahir     TINYINT UNSIGNED  NULL,
+  hari_lahir      TINYINT UNSIGNED  NULL,
+  tempat_lahir    VARCHAR(150)      NULL,
+  lahir_kira      TINYINT(1)        NOT NULL DEFAULT 0,
+  bulan_wafat     TINYINT UNSIGNED  NULL,
+  hari_wafat      TINYINT UNSIGNED  NULL,
+  tempat_wafat    VARCHAR(150)      NULL,
+  wafat_kira      TINYINT(1)        NOT NULL DEFAULT 0,
   created_at      TIMESTAMP         NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at      TIMESTAMP         NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_orang_ayah FOREIGN KEY (id_ayah) REFERENCES orang(id) ON DELETE SET NULL,

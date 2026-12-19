@@ -86,6 +86,15 @@ function saveOrang(): void
     $hapus_foto     = (($_POST['hapus_foto'] ?? '0') === '1');
     $hub_ayah       = hubunganAnak('hubungan_ayah', $id_ayah);
     $hub_ibu        = hubunganAnak('hubungan_ibu', $id_ibu);
+    // Tanggal & tempat (opsional; boleh sebagian). Data wafat dikosongkan bila masih hidup.
+    $bulan_lahir    = intOrNull('bulan_lahir');
+    $hari_lahir     = intOrNull('hari_lahir');
+    $tempat_lahir   = trim((string) ($_POST['tempat_lahir'] ?? ''));
+    $lahir_kira     = (($_POST['lahir_kira'] ?? '0') === '1' && $tahun_lahir !== null) ? 1 : 0;
+    $bulan_wafat    = $masih_hidup ? null : intOrNull('bulan_wafat');
+    $hari_wafat     = $masih_hidup ? null : intOrNull('hari_wafat');
+    $tempat_wafat   = $masih_hidup ? '' : trim((string) ($_POST['tempat_wafat'] ?? ''));
+    $wafat_kira     = (!$masih_hidup && ($_POST['wafat_kira'] ?? '0') === '1' && $tahun_wafat !== null) ? 1 : 0;
 
     // Seluruh orang dimuat sekali untuk berbagai pengecekan konsistensi.
     $people = [];
@@ -120,6 +129,17 @@ function saveOrang(): void
     }
     if ($tahun_lahir !== null && $tahun_wafat !== null && $tahun_wafat < $tahun_lahir) {
         $errors[] = 'Tahun wafat tidak boleh sebelum tahun lahir';
+    } elseif (tanggalCompare($tahun_wafat, $bulan_wafat, $hari_wafat, $tahun_lahir, $bulan_lahir, $hari_lahir) === -1) {
+        $errors[] = 'Tanggal wafat tidak boleh sebelum tanggal lahir';
+    }
+    foreach ([['lahir', $tahun_lahir, $bulan_lahir, $hari_lahir], ['wafat', $tahun_wafat, $bulan_wafat, $hari_wafat]] as $tg) {
+        $p = tanggalProblem($tg[1], $tg[2], $tg[3], $tg[0]);
+        if ($p !== null) {
+            $errors[] = $p;
+        }
+    }
+    if (textLen($tempat_lahir) > 150 || textLen($tempat_wafat) > 150) {
+        $errors[] = 'Tempat lahir/wafat maksimal 150 karakter';
     }
     if ($id_ayah !== null && $id_ayah === $id_ibu) {
         $errors[] = 'Ayah dan ibu tidak boleh orang yang sama';
@@ -197,13 +217,17 @@ function saveOrang(): void
                     nama_lengkap = ?, nama_panggilan = ?, tahun_lahir = ?, tahun_wafat = ?, masih_hidup = ?,
                     gelar_depan = ?, gelar_belakang = ?, alamat = ?, id_ayah = ?, id_ibu = ?,
                     hubungan_ayah = ?, hubungan_ibu = ?,
-                    foto = ?, catatan = ?, anak_ke = ?, jenis_kelamin = ?
+                    foto = ?, catatan = ?, anak_ke = ?, jenis_kelamin = ?,
+                    bulan_lahir = ?, hari_lahir = ?, tempat_lahir = ?, lahir_kira = ?,
+                    bulan_wafat = ?, hari_wafat = ?, tempat_wafat = ?, wafat_kira = ?
                  WHERE id = ?'
             )->execute([
                 $nama_lengkap, $nama_panggilan ?: null, $tahun_lahir, $tahun_wafat, $masih_hidup,
                 $gelar_depan ?: null, $gelar_belakang ?: null, $alamat ?: null, $id_ayah, $id_ibu,
                 $hub_ayah, $hub_ibu,
-                $foto, $catatan ?: null, $anak_ke, $jenis_kelamin, $id,
+                $foto, $catatan ?: null, $anak_ke, $jenis_kelamin,
+                $bulan_lahir, $hari_lahir, $tempat_lahir ?: null, $lahir_kira,
+                $bulan_wafat, $hari_wafat, $tempat_wafat ?: null, $wafat_kira, $id,
             ]);
             $savedId = $id;
             $message = 'Data berhasil diperbarui';
@@ -212,12 +236,15 @@ function saveOrang(): void
                 'INSERT INTO orang
                     (nama_lengkap, nama_panggilan, tahun_lahir, tahun_wafat, masih_hidup,
                      gelar_depan, gelar_belakang, alamat, id_ayah, id_ibu, hubungan_ayah, hubungan_ibu,
-                     foto, catatan, anak_ke, jenis_kelamin)
-                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+                     foto, catatan, anak_ke, jenis_kelamin,
+                     bulan_lahir, hari_lahir, tempat_lahir, lahir_kira, bulan_wafat, hari_wafat, tempat_wafat, wafat_kira)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
             )->execute([
                 $nama_lengkap, $nama_panggilan ?: null, $tahun_lahir, $tahun_wafat, $masih_hidup,
                 $gelar_depan ?: null, $gelar_belakang ?: null, $alamat ?: null, $id_ayah, $id_ibu, $hub_ayah, $hub_ibu,
                 $fotoBaru, $catatan ?: null, $anak_ke, $jenis_kelamin,
+                $bulan_lahir, $hari_lahir, $tempat_lahir ?: null, $lahir_kira,
+                $bulan_wafat, $hari_wafat, $tempat_wafat ?: null, $wafat_kira,
             ]);
             $savedId = (int) $pdo->lastInsertId();
             $message = 'Data berhasil ditambahkan';
