@@ -9,16 +9,26 @@
 require_once __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../includes/gedcom.php';
 
+/** header() untuk unduhan (dilewati bila keluaran sudah terkirim, mis. saat selftest). */
+function downloadHeader(string $h): void
+{
+    if (!headers_sent()) {
+        header($h);
+    }
+}
+
 function exportDispatch(): void
 {
-    requireRead();
-
+    $doc    = requireDocRead(); // satu dokumen: ?dok=ID
     $pdo    = db();
     $format = $_GET['format'] ?? 'json';
     $stamp  = date('Ymd-His');
+    $slug   = docSlug($doc['nama']);
 
     $orang = [];
-    foreach ($pdo->query('SELECT * FROM orang ORDER BY id ASC') as $row) {
+    $st    = $pdo->prepare('SELECT * FROM orang WHERE id_dokumen = ? ORDER BY id ASC');
+    $st->execute([$doc['id']]);
+    foreach ($st as $row) {
         $orang[] = applyPrivacy(normalizeOrang($row));
     }
 
@@ -28,9 +38,9 @@ function exportDispatch(): void
             $names[$o['id']] = $o['nama_lengkap'];
         }
 
-        header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="familiagraph-anggota-' . $stamp . '.csv"');
-        header('Cache-Control: no-store');
+        downloadHeader('Content-Type: text/csv; charset=utf-8');
+        downloadHeader('Content-Disposition: attachment; filename="' . $slug . '-anggota-' . $stamp . '.csv"');
+        downloadHeader('Cache-Control: no-store');
 
         $out = fopen('php://output', 'w');
         fwrite($out, "\xEF\xBB\xBF"); // BOM agar Excel membaca UTF-8 dengan benar
@@ -64,25 +74,29 @@ function exportDispatch(): void
     }
 
     $pernikahan = [];
-    foreach ($pdo->query('SELECT * FROM pernikahan ORDER BY id ASC') as $row) {
+    $st = $pdo->prepare('SELECT * FROM pernikahan WHERE id_dokumen = ? ORDER BY id ASC');
+    $st->execute([$doc['id']]);
+    foreach ($st as $row) {
         $pernikahan[] = normalizePernikahan($row);
     }
 
     if ($format === 'gedcom') {
-        header('Content-Type: application/x-gedcom; charset=utf-8');
-        header('Content-Disposition: attachment; filename="familiagraph-' . $stamp . '.ged"');
-        header('Cache-Control: no-store');
+        downloadHeader('Content-Type: application/x-gedcom; charset=utf-8');
+        downloadHeader('Content-Disposition: attachment; filename="' . $slug . '-' . $stamp . '.ged"');
+        downloadHeader('Cache-Control: no-store');
         echo gedcomExport($orang, $pernikahan);
         return;
     }
 
-    header('Content-Type: application/json; charset=utf-8');
-    header('Content-Disposition: attachment; filename="familiagraph-cadangan-' . $stamp . '.json"');
-    header('Cache-Control: no-store');
+    downloadHeader('Content-Type: application/json; charset=utf-8');
+    downloadHeader('Content-Disposition: attachment; filename="' . $slug . '-' . $stamp . '.json"');
+    downloadHeader('Cache-Control: no-store');
     echo json_encode([
         'aplikasi'      => APP_NAME,
         'versi_skema'   => FG_SCHEMA_VERSION,
         'diekspor_pada' => date('c'),
+        'jenis'         => 'dokumen',
+        'dokumen'       => [['id' => $doc['id'], 'nama' => $doc['nama'], 'deskripsi' => $doc['deskripsi']]],
         'orang'         => $orang,
         'pernikahan'    => $pernikahan,
     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);

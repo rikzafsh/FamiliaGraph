@@ -38,10 +38,11 @@ cfg('APP_TIMEZONE', 'Asia/Jakarta');
 cfg('DEBUG', false);                  // true = tampilkan detail error teknis (hanya saat pengembangan)
 
 // ---- Hak akses ----
-// true  : pengunjung tanpa login boleh MELIHAT silsilah (tidak boleh mengubah)
-// false : semua orang wajib login, bahkan untuk melihat
-cfg('PUBLIC_READ', true);
-// true  : alamat & catatan disembunyikan dari pengunjung yang belum login (privasi)
+// Sejak fitur dokumen (skema v6), silsilah hanya dapat dibuka setelah masuk, dan setiap akun hanya melihat
+// dokumen miliknya serta dokumen yang dibagikan kepadanya. PUBLIC_READ tidak lagi berpengaruh (dibiarkan agar
+// config.local.php lama tetap berjalan).
+cfg('PUBLIC_READ', false);
+// Penyembunyian alamat, catatan, dan tanggal lahir lengkap bagi yang belum masuk (lapisan pengaman tambahan)
 cfg('HIDE_PRIVATE_FOR_VISITORS', true);
 
 // ---- Upload foto ----

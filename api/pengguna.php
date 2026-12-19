@@ -32,14 +32,17 @@ function penggunaDispatch(): void
             break;
         case 'tambah':
             requireWrite();
+            requirePengelola();
             penggunaTambah();
             break;
         case 'reset':
             requireWrite();
+            requirePengelola();
             penggunaReset();
             break;
         case 'hapus':
             requireWrite();
+            requirePengelola();
             penggunaHapus();
             break;
         default:
@@ -61,31 +64,6 @@ function penggunaRow(PDO $pdo, int $id): ?array
     return $row ?: null;
 }
 
-/**
- * Pastikan $password adalah kata sandi pengguna yang sedang masuk.
- * Kegagalan dihitung oleh pembatas login yang sama, sehingga sesi yang terbuka tidak bisa dipakai menebak sandi.
- */
-function penggunaVerifySelf(PDO $pdo, string $password, string $label = 'Kata sandi Anda'): array
-{
-    $me  = currentUser();
-    $row = $me ? penggunaRow($pdo, $me['id']) : null;
-    if (!$row) {
-        fail('Silakan masuk terlebih dahulu.', 401, ['code' => 'auth']);
-    }
-    $wait = loginLockedFor($pdo, $row['username']);
-    if ($wait > 0) {
-        fail('Terlalu banyak percobaan gagal. Coba lagi dalam ' . max(1, (int) ceil($wait / 60)) . ' menit.', 429, ['retry_after' => $wait]);
-    }
-    if ($password === '' || !password_verify($password, $row['password_hash'])) {
-        loginRecordFailure($pdo, $row['username']);
-        if (!defined('FG_SELFTEST')) {
-            usleep(400000);
-        }
-        fail($label . ' salah.', 403, ['field' => 'sandi_saya']);
-    }
-    return $row;
-}
-
 /** Ambil & periksa kata sandi baru dari POST (password + confirm). */
 function penggunaNewPassword(string $username): string
 {
@@ -104,24 +82,29 @@ function penggunaNewPassword(string $username): string
 function penggunaList(): void
 {
     $me   = currentUser();
-    $rows = db()->query('SELECT id, username, created_at, terakhir_masuk FROM pengguna ORDER BY username ASC')->fetchAll();
+    $rows = db()->query('SELECT id, username, created_at, terakhir_masuk, pengelola FROM pengguna ORDER BY username ASC')->fetchAll();
     $out  = [];
+    $full = !empty($me['pengelola']); // selain pengelola: hanya nama pengguna (untuk berbagi dokumen)
     foreach ($rows as $r) {
-        $out[] = [
-            'id'             => (int) $r['id'],
-            'username'       => $r['username'],
-            'dibuat'         => $r['created_at'],
-            'terakhir_masuk' => $r['terakhir_masuk'],
-            'saya'           => $me !== null && (int) $r['id'] === $me['id'],
+        $item = [
+            'id'        => (int) $r['id'],
+            'username'  => $r['username'],
+            'pengelola' => (int) $r['pengelola'] === 1,
+            'saya'      => $me !== null && (int) $r['id'] === $me['id'],
         ];
+        if ($full) {
+            $item['dibuat']         = $r['created_at'];
+            $item['terakhir_masuk'] = $r['terakhir_masuk'];
+        }
+        $out[] = $item;
     }
-    jsonResponse(['success' => true, 'items' => $out]);
+    jsonResponse(['success' => true, 'items' => $out, 'saya_pengelola' => $full]);
 }
 
 function penggunaGantiSandi(): void
 {
     $pdo = db();
-    $row = penggunaVerifySelf($pdo, (string) ($_POST['sandi_lama'] ?? ''), 'Kata sandi lama');
+    $row = verifySelfPassword($pdo, (string) ($_POST['sandi_lama'] ?? ''), 'Kata sandi lama');
     $new = penggunaNewPassword($row['username']);
     if (password_verify($new, $row['password_hash'])) {
         fail('Kata sandi baru harus berbeda dari kata sandi lama.', 422, ['field' => 'password']);
@@ -164,17 +147,18 @@ function penggunaTambah(): void
         fail($problem, 422, ['field' => 'username']);
     }
     $password = penggunaNewPassword($username);
-    $me       = penggunaVerifySelf($pdo, (string) ($_POST['sandi_saya'] ?? ''));
+    $me       = verifySelfPassword($pdo, (string) ($_POST['sandi_saya'] ?? ''));
 
     $st = $pdo->prepare('SELECT COUNT(*) FROM pengguna WHERE username = ?');
     $st->execute([$username]);
     if ((int) $st->fetchColumn() > 0) {
         fail('Nama pengguna "' . $username . '" sudah dipakai.', 409, ['field' => 'username']);
     }
-    $pdo->prepare('INSERT INTO pengguna (username, password_hash) VALUES (?, ?)')
-        ->execute([$username, password_hash($password, PASSWORD_DEFAULT)]);
+    $pengelola = (($_POST['pengelola'] ?? '0') === '1') ? 1 : 0;
+    $pdo->prepare('INSERT INTO pengguna (username, password_hash, pengelola) VALUES (?, ?, ?)')
+        ->execute([$username, password_hash($password, PASSWORD_DEFAULT), $pengelola]);
     $id = (int) $pdo->lastInsertId();
-    auditLog($pdo, 'akun', 'sistem', null, 'Menambah akun admin ' . $username . ' (oleh ' . $me['username'] . ')', null, null);
+    auditLog($pdo, 'akun', 'sistem', null, 'Menambah akun ' . $username . ($pengelola ? ' (pengelola akun)' : '') . ' (oleh ' . $me['username'] . ')', null, null);
     jsonResponse(['success' => true, 'message' => 'Akun "' . $username . '" berhasil dibuat.', 'id' => $id]);
 }
 
@@ -197,7 +181,7 @@ function penggunaReset(): void
     $pdo    = db();
     $target = penggunaTarget($pdo);
     $new    = penggunaNewPassword($target['username']);
-    $me     = penggunaVerifySelf($pdo, (string) ($_POST['sandi_saya'] ?? ''));
+    $me     = verifySelfPassword($pdo, (string) ($_POST['sandi_saya'] ?? ''));
 
     $pdo->prepare('UPDATE pengguna SET password_hash = ?, sesi_versi = sesi_versi + 1 WHERE id = ?')
         ->execute([password_hash($new, PASSWORD_DEFAULT), (int) $target['id']]);
@@ -210,14 +194,25 @@ function penggunaHapus(): void
 {
     $pdo    = db();
     $target = penggunaTarget($pdo);
-    $me     = penggunaVerifySelf($pdo, (string) ($_POST['sandi_saya'] ?? ''));
+    $me     = verifySelfPassword($pdo, (string) ($_POST['sandi_saya'] ?? ''));
 
+    $pindah = [];
     $pdo->beginTransaction();
     try {
         // Kunci tabel pengguna agar dua admin yang saling menghapus bersamaan tidak membuat aplikasi tanpa admin.
         $jumlah = count($pdo->query('SELECT id FROM pengguna FOR UPDATE')->fetchAll());
         if ($jumlah <= 1) {
             throw new RuntimeException('Akun terakhir tidak dapat dihapus.');
+        }
+        // Dokumen milik akun ini dipindahkan ke pengelola yang menghapusnya: data keluarga tidak pernah ikut terhapus
+        $stD = $pdo->prepare('SELECT id FROM dokumen WHERE id_pemilik = ?');
+        $stD->execute([(int) $target['id']]);
+        $pindah = $stD->fetchAll(PDO::FETCH_COLUMN);
+        if ($pindah) {
+            $in = implode(',', array_fill(0, count($pindah), '?'));
+            $pdo->prepare("DELETE FROM dokumen_akses WHERE id_pengguna = ? AND id_dokumen IN ($in)")
+                ->execute(array_merge([(int) $me['id']], $pindah));
+            $pdo->prepare('UPDATE dokumen SET id_pemilik = ? WHERE id_pemilik = ?')->execute([(int) $me['id'], (int) $target['id']]);
         }
         $pdo->prepare('DELETE FROM pengguna WHERE id = ?')->execute([(int) $target['id']]);
         $pdo->commit();
@@ -230,6 +225,8 @@ function penggunaHapus(): void
         }
         throw $e;
     }
-    auditLog($pdo, 'akun', 'sistem', null, 'Menghapus akun admin ' . $target['username'] . ' (oleh ' . $me['username'] . ')', null, null);
-    jsonResponse(['success' => true, 'message' => 'Akun "' . $target['username'] . '" sudah dihapus dan otomatis keluar dari semua perangkat.']);
+    auditLog($pdo, 'akun', 'sistem', null, 'Menghapus akun ' . $target['username'] . ' (oleh ' . $me['username'] . ')'
+        . ($pindah ? '; ' . count($pindah) . ' dokumennya dipindahkan ke ' . $me['username'] : ''), null, null);
+    jsonResponse(['success' => true, 'message' => 'Akun "' . $target['username'] . '" sudah dihapus dan otomatis keluar dari semua perangkat.'
+        . ($pindah ? ' ' . count($pindah) . ' dokumen miliknya kini menjadi milik Anda.' : ''), 'dokumen_dipindahkan' => count($pindah)]);
 }

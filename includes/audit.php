@@ -163,8 +163,9 @@ function auditLog(PDO $pdo, string $aksi, string $entitas, ?int $idEntitas, stri
     $user  = currentUser();
     $flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
     $pdo->prepare(
-        'INSERT INTO riwayat (kelompok, pengguna, aksi, entitas, id_entitas, ringkasan, sebelum, sesudah) VALUES (?,?,?,?,?,?,?,?)'
+        'INSERT INTO riwayat (id_dokumen, kelompok, pengguna, aksi, entitas, id_entitas, ringkasan, sebelum, sesudah) VALUES (?,?,?,?,?,?,?,?,?)'
     )->execute([
+        $aksi === 'akun' ? null : (docCurrent()['id'] ?? null), // tindakan akun berlaku untuk seluruh aplikasi
         auditBatchId(),
         $user ? cutText($user['username'], 50) : null,
         $aksi,
@@ -219,8 +220,8 @@ function restoreOrangCols(PDO $pdo, int $id, array $snap, array &$warn): void
 function restoreNikahRow(PDO $pdo, int $id, array $snap, bool $insert): void
 {
     if ($insert) {
-        $pdo->prepare('INSERT INTO pernikahan (id, id_suami, id_istri, tahun_menikah, catatan, status, tahun_cerai) VALUES (?,?,?,?,?,?,?)')
-            ->execute([$id, $snap['id_suami'], $snap['id_istri'], $snap['tahun_menikah'], $snap['catatan'], $snap['status'], $snap['tahun_cerai']]);
+        $pdo->prepare('INSERT INTO pernikahan (id, id_dokumen, id_suami, id_istri, tahun_menikah, catatan, status, tahun_cerai) VALUES (?,?,?,?,?,?,?,?)')
+            ->execute([$id, docId(), $snap['id_suami'], $snap['id_istri'], $snap['tahun_menikah'], $snap['catatan'], $snap['status'], $snap['tahun_cerai']]);
         return;
     }
     $pdo->prepare('UPDATE pernikahan SET id_suami = ?, id_istri = ?, tahun_menikah = ?, catatan = ?, status = ?, tahun_cerai = ? WHERE id = ?')
@@ -280,8 +281,8 @@ function undoEntry(PDO $pdo, array $e): array
                     $warn[] = 'Salah satu orang tua yang tercatat sudah tidak ada, sehingga tautannya dikosongkan.';
                 }
             }
-            $cols = array_merge(['id'], FG_ORANG_COLS);
-            $vals = [$id];
+            $cols = array_merge(['id', 'id_dokumen'], FG_ORANG_COLS);
+            $vals = [$id, docId()]; // riwayat.php memastikan catatan ini milik dokumen aktif
             foreach (FG_ORANG_COLS as $c) {
                 $vals[] = snapValue($o, $c);
             }

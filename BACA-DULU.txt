@@ -1,3 +1,6 @@
-Tahap 2 (akun & CI). Terapkan SETELAH paket tahap 1 (perbaikan keamanan).
-Salin isi folder FamiliaGraph/ ke folder aplikasi Anda dan timpa bila ditanya.
-Folder .github/ hanya diperlukan di repositori GitHub, tidak di server.
+Tahap 6: dokumen. Terapkan SETELAH tahap 1-5.
+Salin isi folder FamiliaGraph/ ke folder aplikasi (timpa bila ditanya). Folder tests/ dan .github/ tidak diperlukan di server.
+config.php ikut berubah hanya pada komentar PUBLIC_READ; bila Anda sudah mengubah config.php sendiri, boleh tidak ditimpa.
+
+SEBELUM memperbarui server berisi data: unduh ekspor JSON dari menu Riwayat (atau ekspor phpMyAdmin).
+Saat halaman pertama kali dibuka, database diperbarui otomatis; cadangan dibuat lebih dulu di folder backups/.

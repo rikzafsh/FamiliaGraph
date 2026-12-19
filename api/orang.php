@@ -7,19 +7,19 @@ function orangDispatch(): void
 
     switch ($action) {
         case 'get':
-            requireRead();
+            requireDocRead();
             getOrang();
             break;
         case 'save':
-            requireWrite();
+            requireDocWrite();
             saveOrang();
             break;
         case 'delete':
-            requireWrite();
+            requireDocWrite();
             deleteOrang();
             break;
         case 'set_parent':
-            requireWrite();
+            requireDocWrite();
             setParent();
             break;
         default:
@@ -35,8 +35,8 @@ if (!defined('FG_SELFTEST')) {
 /** Ambil satu orang (untuk form edit / detail). */
 function getOrang(): void
 {
-    $stmt = db()->prepare('SELECT * FROM orang WHERE id = ?');
-    $stmt->execute([(int) ($_GET['id'] ?? 0)]);
+    $stmt = db()->prepare('SELECT * FROM orang WHERE id = ? AND id_dokumen = ?');
+    $stmt->execute([(int) ($_GET['id'] ?? 0), docId()]);
     $row = $stmt->fetch();
     if (!$row) {
         fail('Data tidak ditemukan', 404);
@@ -98,7 +98,9 @@ function saveOrang(): void
 
     // Seluruh orang dimuat sekali untuk berbagai pengecekan konsistensi.
     $people = [];
-    foreach ($pdo->query('SELECT id, nama_lengkap, jenis_kelamin, tahun_lahir, id_ayah, id_ibu FROM orang') as $r) {
+    $stPeople = $pdo->prepare('SELECT id, nama_lengkap, jenis_kelamin, tahun_lahir, id_ayah, id_ibu FROM orang WHERE id_dokumen = ?');
+    $stPeople->execute([docId()]); // hanya dokumen aktif: orang dari dokumen lain tidak dapat dipilih maupun diubah
+    foreach ($stPeople as $r) {
         $people[(int) $r['id']] = $r;
     }
     if ($id > 0 && !isset($people[$id])) {
@@ -237,14 +239,14 @@ function saveOrang(): void
                     (nama_lengkap, nama_panggilan, tahun_lahir, tahun_wafat, masih_hidup,
                      gelar_depan, gelar_belakang, alamat, id_ayah, id_ibu, hubungan_ayah, hubungan_ibu,
                      foto, catatan, anak_ke, jenis_kelamin,
-                     bulan_lahir, hari_lahir, tempat_lahir, lahir_kira, bulan_wafat, hari_wafat, tempat_wafat, wafat_kira)
-                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+                     bulan_lahir, hari_lahir, tempat_lahir, lahir_kira, bulan_wafat, hari_wafat, tempat_wafat, wafat_kira, id_dokumen)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
             )->execute([
                 $nama_lengkap, $nama_panggilan ?: null, $tahun_lahir, $tahun_wafat, $masih_hidup,
                 $gelar_depan ?: null, $gelar_belakang ?: null, $alamat ?: null, $id_ayah, $id_ibu, $hub_ayah, $hub_ibu,
                 $fotoBaru, $catatan ?: null, $anak_ke, $jenis_kelamin,
                 $bulan_lahir, $hari_lahir, $tempat_lahir ?: null, $lahir_kira,
-                $bulan_wafat, $hari_wafat, $tempat_wafat ?: null, $wafat_kira,
+                $bulan_wafat, $hari_wafat, $tempat_wafat ?: null, $wafat_kira, docId(),
             ]);
             $savedId = (int) $pdo->lastInsertId();
             $message = 'Data berhasil ditambahkan';
@@ -284,7 +286,9 @@ function setParent(): void
     }
 
     $people = [];
-    foreach ($pdo->query('SELECT id, nama_lengkap, jenis_kelamin, tahun_lahir, id_ayah, id_ibu FROM orang') as $r) {
+    $stPeople = $pdo->prepare('SELECT id, nama_lengkap, jenis_kelamin, tahun_lahir, id_ayah, id_ibu FROM orang WHERE id_dokumen = ?');
+    $stPeople->execute([docId()]); // hanya dokumen aktif: orang dari dokumen lain tidak dapat dipilih maupun diubah
+    foreach ($stPeople as $r) {
         $people[(int) $r['id']] = $r;
     }
     if (!isset($people[$id])) {
@@ -392,6 +396,7 @@ function deleteOrang(): void
 {
     $pdo = db();
     $id  = (int) ($_POST['id'] ?? 0);
+    docAssertOrang($pdo, $id);
 
     $snap = snapDeleteOrang($pdo, $id);
     if ($snap['orang'] === null) {

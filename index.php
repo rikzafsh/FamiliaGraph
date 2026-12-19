@@ -53,12 +53,13 @@ function asset(string $path): string
         </a>
 
         <nav class="tabs" aria-label="Menu utama">
-            <a href="#/beranda" data-route="beranda"><span class="ico" aria-hidden="true">🏠</span><span>Beranda</span></a>
-            <a href="#/silsilah" data-route="silsilah"><span class="ico" aria-hidden="true">🌳</span><span>Silsilah</span></a>
-            <a href="#/anggota" data-route="anggota"><span class="ico" aria-hidden="true">👥</span><span>Anggota</span></a>
-            <a href="#/pernikahan" data-route="pernikahan"><span class="ico" aria-hidden="true">💍</span><span>Pernikahan</span></a>
-            <a href="#/hubungan" data-route="hubungan"><span class="ico" aria-hidden="true">🔗</span><span>Hubungan</span></a>
-            <a href="#/suksesi" data-route="suksesi"><span class="ico" aria-hidden="true">👑</span><span>Suksesi</span></a>
+            <a href="#/beranda" data-route="beranda" title="Beranda"><span class="ico" aria-hidden="true">🏠</span><span class="tab-text">Beranda</span></a>
+            <a href="#/silsilah" data-route="silsilah" title="Silsilah"><span class="ico" aria-hidden="true">🌳</span><span class="tab-text">Silsilah</span></a>
+            <a href="#/anggota" data-route="anggota" title="Anggota"><span class="ico" aria-hidden="true">👥</span><span class="tab-text">Anggota</span></a>
+            <a href="#/pernikahan" data-route="pernikahan" title="Pernikahan"><span class="ico" aria-hidden="true">💍</span><span class="tab-text">Pernikahan</span></a>
+            <a href="#/hubungan" data-route="hubungan" title="Hubungan"><span class="ico" aria-hidden="true">🔗</span><span class="tab-text">Hubungan</span></a>
+            <a href="#/suksesi" data-route="suksesi" title="Suksesi"><span class="ico" aria-hidden="true">👑</span><span class="tab-text">Suksesi</span></a>
+            <a href="#/riwayat" data-route="riwayat" title="Riwayat, ekspor &amp; impor" class="login-only"><span class="ico" aria-hidden="true">🕘</span><span class="tab-text">Riwayat</span></a>
         </nav>
 
         <div class="topbar-actions">
@@ -66,10 +67,11 @@ function asset(string $path): string
                 <span class="theme-ico" aria-hidden="true">🌓</span>
             </button>
             <button type="button" class="btn btn-light btn-sm guest-only" data-action="open-login">Masuk</button>
-            <div class="user-chip admin-only">
-                <a class="btn btn-light btn-sm" href="#/riwayat" title="Riwayat perubahan, cadangan, dan impor" aria-label="Riwayat dan cadangan">🕘<span class="hide-mobile"> Riwayat</span></a>
-                <button type="button" class="btn btn-light btn-sm user-name" id="user-name" data-action="open-akun" title="Akun &amp; kata sandi"></button>
-                <button type="button" class="btn btn-light btn-sm" data-action="logout">Keluar</button>
+            <button type="button" class="btn btn-light btn-sm dok-btn login-only" id="dok-btn" data-action="open-dokumen"
+                    title="Pilih atau kelola dokumen silsilah" aria-haspopup="dialog">📁 <span class="dok-name" id="dok-name">Dokumen</span> ▾</button>
+            <div class="user-chip login-only">
+                <button type="button" class="btn btn-light btn-sm user-name" id="user-name" data-action="open-akun" title="Akun &amp; kata sandi" aria-label="Akun dan kata sandi"></button>
+                <button type="button" class="btn btn-light btn-sm logout-btn" data-action="logout" title="Keluar" aria-label="Keluar"><span aria-hidden="true">⏻</span><span class="logout-text"> Keluar</span></button>
             </div>
         </div>
     </div>
@@ -262,20 +264,24 @@ function asset(string $path): string
     <section id="view-riwayat" class="view" aria-labelledby="h-riwayat">
         <div class="view-head"><h1 id="h-riwayat">Riwayat &amp; cadangan</h1></div>
         <div id="riwayat-locked" class="card muted" style="text-align:center" hidden>
-            Masuk sebagai admin untuk melihat riwayat perubahan dan cadangan.
+            Masuk untuk melihat riwayat perubahan dan cadangan.
             <div style="margin-top:10px"><button type="button" class="btn btn-primary" data-action="open-login">Masuk</button></div>
         </div>
         <div id="riwayat-body">
             <div class="card">
-                <h2>Cadangan &amp; impor</h2>
-                <p class="muted small">Cadangan berisi seluruh anggota dan pernikahan. Cadangan otomatis juga dibuat sebelum database diperbarui dan sebelum mengganti data lewat impor.</p>
+                <h2>Ekspor &amp; impor dokumen ini</h2>
+                <p class="muted small">Ekspor hanya berisi dokumen <strong class="dok-label"></strong>. Berkas JSON dapat diimpor kembali ke dokumen mana pun; GEDCOM untuk aplikasi silsilah lain.</p>
                 <div class="quick-actions" style="margin-top:6px">
-                    <a class="btn btn-light" href="api/export.php?format=json">⬇ Unduh cadangan (JSON)</a>
-                    <a class="btn btn-light" href="api/export.php?format=gedcom" title="Untuk dibuka di aplikasi silsilah lain: MyHeritage, FamilySearch, Gramps, Ancestry, dll.">⬇ Unduh GEDCOM (.ged)</a>
-                    <button type="button" class="btn btn-light" data-action="backup-create">💾 Buat cadangan di server</button>
-                    <button type="button" class="btn btn-primary" data-action="open-import">⬆ Impor dari berkas…</button>
+                    <a class="btn btn-light" data-export="json" href="api/export.php?format=json">⬇ Ekspor JSON</a>
+                    <a class="btn btn-light" data-export="gedcom" href="api/export.php?format=gedcom" title="Untuk dibuka di aplikasi silsilah lain: MyHeritage, FamilySearch, Gramps, Ancestry, dll.">⬇ GEDCOM (.ged)</a>
+                    <a class="btn btn-light" data-export="csv" href="api/export.php?format=csv" title="Daftar anggota untuk Excel / Google Sheets">⬇ CSV</a>
+                    <button type="button" class="btn btn-primary admin-only" data-action="open-import">⬆ Impor dari berkas…</button>
                 </div>
-                <h3 class="suc-h">Cadangan di server</h3>
+              <div class="pengelola-only">
+                <h3 class="suc-h">Cadangan seluruh database di server</h3>
+                <p class="muted small" style="margin-top:0">Berisi <strong>semua dokumen</strong> milik semua akun, sehingga hanya terlihat oleh pengelola akun.
+                    Cadangan otomatis dibuat sebelum database diperbarui, sebelum mengganti isi dokumen lewat impor, dan sebelum menghapus dokumen.</p>
+                <div class="quick-actions"><button type="button" class="btn btn-light" data-action="backup-create">💾 Buat cadangan sekarang</button></div>
                 <div id="backup-exposed" class="banner banner-error" role="alert" hidden>
                     <span><strong>Folder cadangan dapat dibuka dari internet.</strong>
                     Server Anda tidak membaca berkas <code>.htaccess</code> (umumnya Nginx), sehingga siapa pun yang
@@ -284,12 +290,13 @@ function asset(string $path): string
                     atau blokir folder <code>backups/</code> di konfigurasi server (lihat README, bagian Keamanan).</span>
                 </div>
                 <ul id="backup-list" class="backup-list"></ul>
+              </div>
             </div>
 
             <div class="card" style="margin-top:14px">
                 <div class="view-head" style="margin-bottom:6px">
                     <h2>Riwayat perubahan</h2>
-                    <div class="hist-tools">
+                    <div class="hist-tools owner-only">
                         <select id="purge-days" aria-label="Hapus riwayat lebih lama dari">
                             <option value="90">Lebih lama dari 90 hari</option><option value="30">Lebih lama dari 30 hari</option>
                             <option value="0">Semua riwayat</option></select>
@@ -535,8 +542,8 @@ function asset(string $path): string
                         <span><strong>Tambahkan ke data yang ada</strong><small>Aman: tidak menimpa atau menghapus apa pun. Dapat diurungkan dari Riwayat.</small></span></label>
                     <label class="check" id="imp-skip-wrap" style="margin-left:30px"><input type="checkbox" id="imp-skip" checked>
                         <span>Lewati orang yang sudah ada (nama, tahun lahir, dan jenis kelamin sama)</span></label>
-                    <label class="mode-card"><input type="radio" name="imode" value="ganti">
-                        <span><strong>Ganti seluruh data</strong><small>Semua anggota dan pernikahan sekarang diganti isi berkas. Cadangan otomatis dibuat lebih dulu.</small></span></label>
+                    <label class="mode-card owner-only"><input type="radio" name="imode" value="ganti">
+                        <span><strong>Ganti seluruh isi dokumen ini</strong><small>Semua anggota dan pernikahan di dokumen ini diganti isi berkas; dokumen lain tidak tersentuh. Cadangan otomatis dibuat lebih dulu. Hanya pemilik dokumen.</small></span></label>
                     <label class="field" id="imp-confirm-wrap" hidden style="margin-left:30px"><span>Ketik <b>GANTI</b> untuk mengonfirmasi</span>
                         <input type="text" id="imp-confirm" autocomplete="off" placeholder="GANTI"></label>
                 </fieldset>
@@ -622,12 +629,13 @@ function asset(string $path): string
                 <p class="muted small">Setelah kata sandi diganti, perangkat lain yang sedang memakai akun ini otomatis keluar.</p>
             </form>
 
-            <h3 class="suc-h">Akun admin</h3>
-            <p class="muted small" style="margin-top:0">Semua akun di bawah ini dapat menambah, mengubah, dan menghapus data keluarga.</p>
+            <h3 class="suc-h">Akun</h3>
+            <p class="muted small" style="margin-top:0">Setiap akun hanya dapat membuka dokumen miliknya sendiri dan dokumen yang dibagikan kepadanya.
+                <span class="pengelola-only">Sebagai pengelola akun, Anda dapat menambah akun, mengatur ulang kata sandi, dan menghapus akun lain.</span></p>
             <ul id="akun-list" class="backup-list"></ul>
 
-            <details id="akun-baru-wrap" class="akun-baru">
-                <summary class="btn btn-light btn-sm">+ Tambah akun admin</summary>
+            <details id="akun-baru-wrap" class="akun-baru pengelola-only">
+                <summary class="btn btn-light btn-sm">+ Tambah akun</summary>
                 <form id="form-akun-baru" novalidate>
                     <label class="field"><span>Nama pengguna baru</span>
                         <input type="text" id="a-username" autocomplete="off" maxlength="50" required
@@ -636,6 +644,7 @@ function asset(string $path): string
                         <input type="password" id="a-baru" autocomplete="new-password" minlength="8" maxlength="72" required></label>
                     <label class="field"><span>Ulangi kata sandi</span>
                         <input type="password" id="a-ulang" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+                    <label class="check"><input type="checkbox" id="a-pengelola"><span>Pengelola akun <small class="muted">(boleh menambah, mengatur ulang sandi, dan menghapus akun lain, serta melihat cadangan seluruh database)</small></span></label>
                     <label class="field"><span>Kata sandi Anda <small class="muted">(untuk konfirmasi)</small></span>
                         <input type="password" id="a-saya" autocomplete="current-password" required></label>
                     <div id="form-akun-baru-error" class="form-error" role="alert" hidden></div>
@@ -674,6 +683,95 @@ function asset(string $path): string
     </div>
 </div>
 
+<!-- ==================== MODAL: DOKUMEN ==================== -->
+<div class="modal" id="modal-dokumen" role="dialog" aria-modal="true" aria-labelledby="dokumen-title" aria-hidden="true">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h2 id="dokumen-title">Dokumen silsilah</h2>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="dok-current" id="dok-current"></div>
+            <h3 class="suc-h" style="margin-top:0">Semua dokumen Anda</h3>
+            <p class="muted small" style="margin-top:0">Setiap dokumen berisi silsilah tersendiri; data antar-dokumen tidak pernah tercampur.</p>
+            <ul id="dok-list" class="backup-list dok-list"></ul>
+            <div style="margin-top:12px"><button type="button" class="btn btn-primary" data-action="open-dokumen-baru">+ Dokumen baru</button></div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL: BUAT / UBAH DOKUMEN ==================== -->
+<div class="modal" id="modal-dok-form" role="dialog" aria-modal="true" aria-labelledby="dok-form-title" aria-hidden="true" data-static>
+    <div class="modal-box modal-sm">
+        <div class="modal-header">
+            <h2 id="dok-form-title">Dokumen baru</h2>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+        </div>
+        <form id="form-dok" novalidate>
+            <div class="modal-body">
+                <label class="field"><span>Nama dokumen</span>
+                    <input type="text" id="d-nama" maxlength="120" required placeholder="mis. Keluarga Besar Wijaya" autocomplete="off" data-autofocus></label>
+                <label class="field"><span>Keterangan <small class="muted">(opsional)</small></span>
+                    <textarea id="d-deskripsi" maxlength="500" rows="2" placeholder="mis. Silsilah dari pihak ibu"></textarea></label>
+                <label class="check" id="d-contoh-wrap"><input type="checkbox" id="d-contoh"><span>Isi dengan contoh keluarga (untuk mencoba)</span></label>
+                <div id="form-dok-error" class="form-error" role="alert" hidden></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-close>Batal</button>
+                <button type="submit" class="btn btn-primary" id="btn-dok">Buat dokumen</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ==================== MODAL: BAGIKAN DOKUMEN ==================== -->
+<div class="modal" id="modal-dok-bagikan" role="dialog" aria-modal="true" aria-labelledby="dok-bagikan-title" aria-hidden="true">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h2 id="dok-bagikan-title">Bagikan dokumen</h2>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p class="muted small" style="margin-top:0"><strong>Editor</strong> dapat menambah dan mengubah data; <strong>pembaca</strong> hanya dapat melihat dan mengekspor.
+                Hanya Anda (pemilik) yang dapat mengganti nama, membagikan, dan menghapus dokumen ini.</p>
+            <ul id="dok-akses-list" class="backup-list"></ul>
+            <form id="form-dok-bagikan" class="grid-2" style="margin-top:12px" novalidate>
+                <label class="field"><span>Nama pengguna</span>
+                    <input type="text" id="b-username" list="b-username-list" autocomplete="off" required data-autofocus>
+                    <datalist id="b-username-list"></datalist></label>
+                <label class="field"><span>Peran</span>
+                    <select id="b-peran"><option value="editor">Editor (boleh mengubah)</option><option value="pembaca">Pembaca (hanya melihat)</option></select></label>
+                <div id="form-dok-bagikan-error" class="form-error" role="alert" hidden style="grid-column:1/-1"></div>
+                <div style="grid-column:1/-1"><button type="submit" class="btn btn-primary" id="btn-dok-bagikan">Bagikan</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL: HAPUS DOKUMEN ==================== -->
+<div class="modal" id="modal-dok-hapus" role="dialog" aria-modal="true" aria-labelledby="dok-hapus-title" aria-hidden="true" data-static>
+    <div class="modal-box modal-sm">
+        <div class="modal-header">
+            <h2 id="dok-hapus-title">Hapus dokumen</h2>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+        </div>
+        <form id="form-dok-hapus" novalidate>
+            <div class="modal-body">
+                <p id="dok-hapus-intro"></p>
+                <label class="field"><span>Ketik nama dokumen: <strong id="dok-hapus-nama"></strong></span>
+                    <input type="text" id="h-konfirmasi" autocomplete="off" required data-autofocus></label>
+                <label class="field"><span>Kata sandi Anda</span>
+                    <input type="password" id="h-sandi" autocomplete="current-password" required></label>
+                <div id="form-dok-hapus-error" class="form-error" role="alert" hidden></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-close>Batal</button>
+                <button type="submit" class="btn btn-danger" id="btn-dok-hapus">Hapus dokumen</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- ==================== MODAL: KONFIRMASI ==================== -->
 <div class="modal" id="modal-confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body" aria-hidden="true" data-static>
     <div class="modal-box modal-sm">
@@ -687,6 +785,15 @@ function asset(string $path): string
 </div>
 
 <!-- ==================== LAYAR TERKUNCI (jika PUBLIC_READ = false) ==================== -->
+<div class="lock-screen" id="nodoc-screen" hidden>
+    <div class="card lock-card">
+        <div class="brand-mark big" aria-hidden="true">📁</div>
+        <h2>Belum ada dokumen silsilah</h2>
+        <p class="muted">Satu dokumen berisi satu silsilah keluarga. Buat dokumen pertama Anda, atau minta pemilik dokumen lain untuk membagikannya kepada akun Anda.</p>
+        <button type="button" class="btn btn-primary" data-action="open-dokumen-baru">+ Buat dokumen</button>
+    </div>
+</div>
+
 <div class="lock-screen" id="lock-screen" hidden>
     <div class="card lock-card">
         <div class="brand-mark big" aria-hidden="true">🔒</div>

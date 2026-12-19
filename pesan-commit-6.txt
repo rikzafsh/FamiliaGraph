@@ -1,0 +1,48 @@
+Tambah dokumen: beberapa silsilah terpisah dengan pemilik, berbagi, dan ekspor
+
+Model data (migrasi skema v6, hanya menambah, aman diulang):
+- Tabel dokumen (nama, keterangan, pemilik) dan dokumen_akses (editor /
+  pembaca). Kolom id_dokumen di orang, pernikahan, dan riwayat.
+- Data lama dipindahkan utuh ke dokumen "Keluarga Saya" milik akun
+  pertama; akun lain yang sudah ada dibagikan sebagai editor dan menjadi
+  pengelola akun, sehingga tidak ada yang kehilangan akses. updated_at
+  dipertahankan. Bila cadangan pra-migrasi gagal dibuat, pembaruan
+  dibatalkan tanpa mengubah data.
+
+Hak akses (includes/dokumen.php):
+- Setiap request data memilih dokumen lewat parameter dok dan diperiksa
+  di satu tempat (requireDocRead / requireDocWrite / docResolve).
+  Pemilik: semua; editor: ubah data & impor tambah; pembaca: lihat &
+  ekspor. Pengunjung yang belum masuk tidak dapat membuka dokumen apa pun.
+- Setiap id dari pengguna (orang, orang tua, pasangan, pernikahan,
+  catatan riwayat) diverifikasi milik dokumen aktif; daftar dan INSERT
+  dibatasi per dokumen.
+- Pengelola akun: hanya mereka yang dapat menambah / mengatur ulang /
+  menghapus akun dan melihat cadangan seluruh database. Dokumen milik
+  akun yang dihapus berpindah ke pengelola yang menghapusnya.
+
+Fitur:
+- api/dokumen.php: daftar, buat (opsional dengan contoh keluarga), ubah
+  nama, bagikan, cabut, berhenti mengakses, hapus (konfirmasi nama +
+  kata sandi, didahului cadangan seluruh database).
+- Ekspor JSON/GEDCOM/CSV per dokumen (nama berkas dari nama dokumen).
+- Impor ke dokumen aktif; mode ganti hanya mengganti dokumen itu (khusus
+  pemilik) dan tidak lagi memakai ulang id dari berkas. Cadangan seluruh
+  database: pilih satu dokumen yang akan diimpor.
+- Urungkan & riwayat per dokumen; tindakan akun hanya terlihat oleh
+  pengelola.
+- install.php: nama dokumen pertama; akun pertama = pengelola akun.
+
+Antarmuka:
+- Tombol dokumen di bar atas dan jendela kelola dokumen (berpindah,
+  buat, ubah nama, bagikan, ekspor, hapus, berhenti mengakses); layar
+  "belum ada dokumen"; tombol ubah disembunyikan untuk pembaca.
+- Bar atas ditata ulang agar tidak meluap di lebar mana pun (sebelumnya
+  meluap 208 px di 1440 px): Riwayat menjadi tab, tab berupa ikon di
+  721-1560 px, tombol akun tetap tersedia di ponsel (sebelumnya
+  tersembunyi di <= 720 px, sehingga jendela Akun tak dapat dibuka).
+- Layar kunci berada di bawah bar atas.
+
+Tes: selftest 181 (48 baru untuk isolasi dokumen & hak akses),
+Playwright 21 (5 baru), graph.test.js 118. Migrasi juga diuji dari
+versi asli 531bf01 berisi data nyata: 450 nilai sel lama identik.

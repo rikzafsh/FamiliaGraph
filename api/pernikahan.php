@@ -7,11 +7,11 @@ function pernikahanDispatch(): void
 
     switch ($action) {
         case 'save':
-            requireWrite();
+            requireDocWrite();
             savePernikahan();
             break;
         case 'delete':
-            requireWrite();
+            requireDocWrite();
             deletePernikahan();
             break;
         default:
@@ -59,8 +59,12 @@ function savePernikahan(): void
         fail('Tahun cerai tidak boleh sebelum tahun menikah');
     }
 
-    $stmt = $pdo->prepare('SELECT id, nama_lengkap, jenis_kelamin, tahun_lahir, id_ayah, id_ibu FROM orang WHERE id IN (?, ?)');
-    $stmt->execute([$idA, $idB]);
+    if ($id > 0) {
+        docAssertPernikahan($pdo, $id);
+    }
+    // Kedua pasangan harus berada di dokumen aktif
+    $stmt = $pdo->prepare('SELECT id, nama_lengkap, jenis_kelamin, tahun_lahir, id_ayah, id_ibu FROM orang WHERE id IN (?, ?) AND id_dokumen = ?');
+    $stmt->execute([$idA, $idB, docId()]);
     $map = [];
     foreach ($stmt->fetchAll() as $r) {
         $map[(int) $r['id']] = $r;
@@ -114,8 +118,8 @@ function savePernikahan(): void
         jsonResponse(['success' => true, 'message' => 'Data pernikahan berhasil diperbarui', 'id' => $id]);
     }
 
-    $pdo->prepare('INSERT INTO pernikahan (id_suami, id_istri, tahun_menikah, catatan, status, tahun_cerai) VALUES (?,?,?,?,?,?)')
-        ->execute([$idA, $idB, $tahun, $catatan ?: null, $status, $tahunCerai]);
+    $pdo->prepare('INSERT INTO pernikahan (id_suami, id_istri, tahun_menikah, catatan, status, tahun_cerai, id_dokumen) VALUES (?,?,?,?,?,?,?)')
+        ->execute([$idA, $idB, $tahun, $catatan ?: null, $status, $tahunCerai, docId()]);
     $newId = (int) $pdo->lastInsertId();
     auditLog($pdo, 'tambah', 'pernikahan', $newId, 'Mencatat pernikahan ' . $nama, null, snapPernikahan($pdo, $newId));
     jsonResponse(['success' => true, 'message' => 'Data pernikahan berhasil ditambahkan', 'id' => $newId]);
@@ -125,6 +129,7 @@ function deletePernikahan(): void
 {
     $pdo = db();
     $id  = (int) ($_POST['id'] ?? 0);
+    docAssertPernikahan($pdo, $id);
 
     $sebelum = snapPernikahan($pdo, $id);
     if ($sebelum === null) {

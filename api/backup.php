@@ -1,6 +1,8 @@
 <?php
 /**
- * backup.php — Cadangan di sisi server (folder backups/), khusus pengguna yang sudah masuk.
+ * backup.php — Cadangan di sisi server (folder backups/).
+ * Cadangan berisi SEMUA dokumen milik semua akun, jadi hanya pengelola akun yang dapat melihat dan mengunduhnya.
+ * (Pengguna lain mengekspor dokumennya sendiri lewat api/export.php.)
  *   GET  ?action=list                 : daftar berkas cadangan
  *   POST ?action=create               : buat cadangan manual
  *   GET  ?action=download&file=NAMA   : unduh satu berkas cadangan
@@ -9,7 +11,7 @@ require_once __DIR__ . '/../includes/bootstrap.php';
 
 function backupDispatch(): void
 {
-    requireLogin();
+    requirePengelola();
     $action = $_GET['action'] ?? 'list';
 
     switch ($action) {

@@ -12,6 +12,7 @@ require_once __DIR__ . '/image.php';
 require_once __DIR__ . '/ratelimit.php';
 require_once __DIR__ . '/akun.php';
 require_once __DIR__ . '/tanggal.php';
+require_once __DIR__ . '/dokumen.php';
 
 date_default_timezone_set(APP_TIMEZONE);
 
@@ -142,7 +143,10 @@ function currentUser(): ?array
     }
 
     try {
-        $st = db()->prepare('SELECT username, sesi_versi FROM pengguna WHERE id = ?');
+        $pdo = db();
+        $st  = $pdo->prepare(dbHasColumn($pdo, 'pengguna', 'pengelola')
+            ? 'SELECT username, sesi_versi, pengelola FROM pengguna WHERE id = ?'
+            : 'SELECT username, sesi_versi, 1 AS pengelola FROM pengguna WHERE id = ?');
         $st->execute([$uid]);
         $row = $st->fetch();
     } catch (Throwable $e) {
@@ -157,7 +161,7 @@ function currentUser(): ?array
         return null;
     }
     $_SESSION['uname'] = $row['username'];
-    return $cache[$key] = ['id' => $uid, 'username' => (string) $row['username']];
+    return $cache[$key] = ['id' => $uid, 'username' => (string) $row['username'], 'pengelola' => (int) $row['pengelola'] === 1];
 }
 
 /** Simpan pengguna ke sesi (setelah login atau setelah sesi_versi miliknya dinaikkan). */
@@ -200,15 +204,25 @@ function requirePost(): void
 function requireLogin(): void
 {
     if (!isLoggedIn()) {
-        fail('Silakan masuk terlebih dahulu untuk melakukan perubahan.', 401, ['code' => 'auth']);
+        fail('Silakan masuk terlebih dahulu.', 401, ['code' => 'auth']);
     }
 }
 
-/** Boleh membaca data? (bergantung PUBLIC_READ) */
+/**
+ * Boleh membaca data? Sejak fitur dokumen, data keluarga hanya untuk pengguna yang sudah masuk
+ * (PUBLIC_READ tidak lagi berlaku). Endpoint data memakai requireDocRead() di includes/dokumen.php.
+ */
 function requireRead(): void
 {
-    if (!PUBLIC_READ && !isLoggedIn()) {
-        fail('Silakan masuk untuk melihat silsilah keluarga.', 401, ['code' => 'auth']);
+    requireLogin();
+}
+
+/** Hanya pengelola akun (menambah/mengatur ulang/menghapus akun lain, cadangan seluruh database). */
+function requirePengelola(): void
+{
+    requireLogin();
+    if (empty(currentUser()['pengelola'])) {
+        fail('Hanya pengelola akun yang dapat melakukan ini.', 403, ['code' => 'pengelola']);
     }
 }
 
@@ -246,7 +260,7 @@ function textLen(string $s): int
 /** Ubah baris database menjadi tipe data yang rapi untuk JSON. */
 function normalizeOrang(array $r): array
 {
-    foreach (['id', 'id_ayah', 'id_ibu', 'tahun_lahir', 'tahun_wafat', 'anak_ke', 'bulan_lahir', 'hari_lahir', 'bulan_wafat', 'hari_wafat'] as $k) {
+    foreach (['id', 'id_ayah', 'id_ibu', 'tahun_lahir', 'tahun_wafat', 'anak_ke', 'bulan_lahir', 'hari_lahir', 'bulan_wafat', 'hari_wafat', 'id_dokumen'] as $k) {
         $r[$k] = (!isset($r[$k]) || $r[$k] === '') ? null : (int) $r[$k];
     }
     $r['tempat_lahir'] = isset($r['tempat_lahir']) && $r['tempat_lahir'] !== '' ? $r['tempat_lahir'] : null;
@@ -262,7 +276,7 @@ function normalizeOrang(array $r): array
 
 function normalizePernikahan(array $r): array
 {
-    foreach (['id', 'id_suami', 'id_istri', 'tahun_menikah', 'tahun_cerai'] as $k) {
+    foreach (['id', 'id_suami', 'id_istri', 'tahun_menikah', 'tahun_cerai', 'id_dokumen'] as $k) {
         $r[$k] = (!isset($r[$k]) || $r[$k] === '') ? null : (int) $r[$k];
     }
     $r['status'] = $r['status'] ?? 'menikah';

@@ -63,6 +63,10 @@ if (!$installed && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $password = (string) ($_POST['password'] ?? '');
         $confirm  = (string) ($_POST['confirm'] ?? '');
         $demo     = !empty($_POST['demo']);
+        $namaDok  = trim(preg_replace('/\s+/u', ' ', (string) ($_POST['nama_dokumen'] ?? '')));
+        if ($namaDok === '') {
+            $namaDok = 'Keluarga Saya';
+        }
 
         if (($p = usernameProblem($username)) !== null) {
             $error = $p;
@@ -70,6 +74,8 @@ if (!$installed && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $error = $p;
         } elseif ($password !== $confirm) {
             $error = 'Konfirmasi kata sandi tidak sama.';
+        } elseif (textLen($namaDok) > 120) {
+            $error = 'Nama dokumen maksimal 120 karakter.';
         } else {
             try {
                 // 1) Buat database bila belum ada
@@ -81,14 +87,24 @@ if (!$installed && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 $pdo = connectDb(true);
                 installSchema($pdo);
 
-                // 3) Buat akun admin
+                // 3) Buat akun admin (akun pertama selalu pengelola akun)
                 $hash = password_hash($password, PASSWORD_DEFAULT);
-                $ins  = $pdo->prepare('INSERT INTO pengguna (username, password_hash) VALUES (?, ?)');
+                $ins  = $pdo->prepare('INSERT INTO pengguna (username, password_hash, pengelola) VALUES (?, ?, 1)');
                 $ins->execute([$username, $hash]);
+                $uid = (int) $pdo->lastInsertId();
 
-                // 4) Contoh data (hanya jika masih kosong)
+                // 4) Dokumen: data lama tanpa pemilik menjadi milik admin ini; bila belum punya dokumen, buat satu
+                $pdo->prepare('UPDATE dokumen SET id_pemilik = ? WHERE id_pemilik IS NULL')->execute([$uid]);
+                $st = $pdo->prepare('SELECT MIN(id) FROM dokumen WHERE id_pemilik = ?');
+                $st->execute([$uid]);
+                $docId = (int) $st->fetchColumn();
+                if ($docId === 0) {
+                    $docId = docCreate($pdo, $namaDok, null, $uid);
+                }
+
+                // 5) Contoh data (hanya jika dokumen masih kosong)
                 if ($demo) {
-                    $seeded = seedDemoData($pdo);
+                    $seeded = seedDemoData($pdo, $docId);
                 }
                 $done = true;
             } catch (Throwable $e) {
@@ -120,6 +136,7 @@ $token = csrfToken();
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pasang <?= h(APP_NAME) ?></title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8C%B3%3C/text%3E%3C/svg%3E">
 <style>
     :root { --brand:#1f6f5c; --brand-d:#165244; --bg:#f3f6f4; --card:#fff; --text:#1f2d27; --muted:#62736b; --line:#dbe3df; --bad:#b3372c; --good:#1f7a4d; }
     * { box-sizing: border-box; }
@@ -207,6 +224,11 @@ $token = csrfToken();
 
         <label for="confirm">Ulangi kata sandi</label>
         <input type="password" id="confirm" name="confirm" required minlength="8" autocomplete="new-password">
+
+        <label for="nama_dokumen">Nama dokumen silsilah pertama</label>
+        <input type="text" id="nama_dokumen" name="nama_dokumen" maxlength="120" placeholder="Keluarga Saya"
+               value="<?= h($_POST['nama_dokumen'] ?? '') ?>">
+        <small style="color:var(--muted)">Satu dokumen = satu silsilah. Dokumen lain dapat dibuat kapan saja agar data keluarga yang berbeda tidak bercampur.</small>
 
         <label class="check">
             <input type="checkbox" name="demo" value="1" <?= (!isset($_POST['username']) || !empty($_POST['demo'])) ? 'checked' : '' ?>>

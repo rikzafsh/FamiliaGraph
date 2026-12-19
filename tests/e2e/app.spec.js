@@ -60,6 +60,7 @@ test('pemasangan: wizard membuat akun admin dan contoh keluarga', async () => {
     await page.fill('#username', ADMIN.user);
     await page.fill('#password', ADMIN.pass);
     await page.fill('#confirm', ADMIN.pass);
+    await page.fill('#nama_dokumen', 'Keluarga Uji');
     await expect(page.locator('input[name="demo"]')).toBeChecked();
     await page.getByRole('button', { name: 'Pasang sekarang' }).click();
     await expect(page.locator('.alert.okk')).toContainText('Pemasangan berhasil');
@@ -84,11 +85,13 @@ test('header keamanan terkirim pada halaman dan API', async () => {
     expect(lama.status()).toBe(404); // endpoint lama yang rusak sudah dihapus
 });
 
-test('pengunjung: beranda tampil, tombol admin tersembunyi', async () => {
+test('pengunjung yang belum masuk tidak melihat data keluarga apa pun', async () => {
     await page.goto('index.php#/beranda');
-    await expect(page.locator('#home-content')).toContainText('Keluarga Anda dalam 4 generasi');
-    await expect(page.locator('.stat-grid .stat').first()).toContainText('18');
-    await expect(page.locator('#view-anggota [data-action="add-person"]')).toBeHidden();
+    await expect(page.locator('#lock-screen')).toBeVisible();
+    await expect(page.locator('body')).not.toContainText('Suparman');
+    await expect(page.locator('#dok-btn')).toBeHidden();
+    const api = await page.request.get('api/graph.php');
+    expect(api.status()).toBe(401);
 });
 
 test('login yang salah ditolak dengan pesan yang jelas', async () => {
@@ -101,9 +104,13 @@ test('login yang salah ditolak dengan pesan yang jelas', async () => {
     await expect(page.locator('#modal-login')).not.toHaveClass(/open/);
 });
 
-test('admin masuk', async () => {
+test('admin masuk dan langsung membuka dokumen pertamanya', async () => {
     await masuk(page, ADMIN.user, ADMIN.pass);
     await expect(page.locator('header [data-action="logout"]')).toBeVisible();
+    await expect(page.locator('#dok-name')).toHaveText('Keluarga Uji');
+    await expect(page.locator('#lock-screen')).toBeHidden();
+    await expect(page.locator('#home-content')).toContainText('Keluarga Anda dalam 4 generasi');
+    await expect(page.locator('.stat-grid .stat').first()).toContainText('18');
 });
 
 test('bagan silsilah menampilkan seluruh keluarga', async () => {
@@ -186,7 +193,7 @@ test('GEDCOM: unduh berkas, lalu pratinjau impornya', async () => {
     await buka(page, '#/riwayat');
     const [unduhan] = await Promise.all([
         page.waitForEvent('download'),
-        page.locator('a[href*="format=gedcom"]').click(),
+        page.locator('#riwayat-body a[data-export="gedcom"]').click(),
     ]);
     expect(unduhan.suggestedFilename()).toMatch(/\.ged$/);
     const berkas = await unduhan.path();
@@ -262,6 +269,102 @@ test('akun: ganti kata sandi sendiri, lalu masuk dengan sandi baru', async () =>
 
     await keluar(page);
     await masuk(page, ADMIN.user, ADMIN.passBaru);
+});
+
+test('dokumen: buat dokumen baru yang terpisah dan mengisinya', async () => {
+    await page.click('#dok-btn');
+    await expect(page.locator('#modal-dokumen')).toHaveClass(/open/);
+    await expect(page.locator('#dok-current')).toContainText('Keluarga Uji');
+    await page.locator('#modal-dokumen [data-action="open-dokumen-baru"]').click();
+    await page.fill('#d-nama', 'Keluarga Kedua');
+    await page.click('#btn-dok');
+    await expect(page.locator('#dok-name')).toHaveText('Keluarga Kedua');
+    await expect(page.locator('#home-content')).toContainText('Belum ada anggota keluarga');
+
+    await page.locator('#home-content [data-action="add-person"]').click();
+    await page.fill('#f-nama-lengkap', 'Orang Kedua');
+    await page.locator('#modal-orang label.radio', { hasText: 'Perempuan' }).click();
+    await page.click('#btn-save-orang');
+    await expect(page.locator('#toast')).toContainText('berhasil ditambahkan');
+    await buka(page, '#/anggota');
+    await expect(page.locator('#tbody-orang tr')).toHaveCount(1);
+    await expect(page.locator('#tbody-orang')).toContainText('Orang Kedua');
+    await expect(page.locator('#tbody-orang')).not.toContainText('Suparman');
+});
+
+test('dokumen: berpindah dokumen tanpa data tercampur, ekspor mengikuti dokumen', async () => {
+    await page.click('#dok-btn');
+    await page.locator('#dok-list li', { hasText: 'Keluarga Uji' }).locator('[data-action="dok-pilih"]').click();
+    await expect(page.locator('#dok-name')).toHaveText('Keluarga Uji');
+    await buka(page, '#/anggota');
+    await page.fill('#search-orang', 'Orang Kedua');
+    await expect(page.locator('#tbody-orang')).not.toContainText('Orang Kedua');
+    await page.fill('#search-orang', '');
+
+    await buka(page, '#/riwayat');
+    const href = await page.locator('#riwayat-body a[data-export="json"]').getAttribute('href');
+    const idUji = /dok=(\d+)/.exec(href)[1];
+    const ekspor = await (await page.request.get(href)).json();
+    expect(ekspor.orang).toHaveLength(18);
+    expect(ekspor.dokumen[0].nama).toBe('Keluarga Uji');
+    expect(ekspor.orang.map((o) => o.nama_lengkap)).not.toContain('Orang Kedua');
+    expect(Number(idUji)).toBeGreaterThan(0);
+
+    // kembali ke dokumen kedua untuk tes berikutnya
+    await page.click('#dok-btn');
+    await page.locator('#dok-list li', { hasText: 'Keluarga Kedua' }).locator('[data-action="dok-pilih"]').click();
+    await expect(page.locator('#dok-name')).toHaveText('Keluarga Kedua');
+});
+
+test('dokumen: ganti nama dan bagikan sebagai pembaca', async ({ browser }) => {
+    await page.click('#dok-btn');
+    await page.locator('#modal-dokumen [data-action="dok-ubah"]').click();
+    await page.fill('#d-nama', 'Keluarga Kedua (ibu)');
+    await page.click('#btn-dok');
+    await expect(page.locator('#dok-current')).toContainText('Keluarga Kedua (ibu)');
+    await expect(page.locator('#dok-name')).toHaveText('Keluarga Kedua (ibu)');
+
+    await page.locator('#modal-dokumen [data-action="dok-bagikan"]').click();
+    await expect(page.locator('#modal-dok-bagikan')).toHaveClass(/open/);
+    await page.fill('#b-username', KEDUA.user);
+    await page.selectOption('#b-peran', 'pembaca');
+    await page.click('#btn-dok-bagikan');
+    await expect(page.locator('#dok-akses-list')).toContainText(KEDUA.user);
+    await expect(page.locator('#dok-akses-list')).toContainText('Pembaca');
+    await page.locator('#modal-dok-bagikan [data-close]').first().click();
+    await page.locator('#modal-dokumen [data-close]').first().click();
+
+    // Perangkat lain: akun kedua hanya dapat melihat dokumen yang dibagikan, tanpa tombol ubah
+    const ctx2 = await browser.newContext();
+    const p2 = await ctx2.newPage();
+    pantau(p2, 'kedua');
+    await p2.goto('index.php');
+    await masuk(p2, KEDUA.user, KEDUA.passBaru);
+    await expect(p2.locator('#dok-name')).toHaveText('Keluarga Kedua (ibu)');
+    await buka(p2, '#/anggota');
+    await expect(p2.locator('#tbody-orang')).toContainText('Orang Kedua');
+    await expect(p2.locator('#view-anggota [data-action="add-person"]')).toBeHidden();
+    await p2.click('#dok-btn');
+    await expect(p2.locator('#dok-list li')).toHaveCount(1); // dokumen "Keluarga Uji" milik admin tidak terlihat
+    await expect(p2.locator('#dok-current')).toContainText('Pembaca');
+    await ctx2.close();
+});
+
+test('dokumen: hapus dokumen (dengan konfirmasi nama & kata sandi)', async () => {
+    await page.click('#dok-btn');
+    await page.locator('#modal-dokumen [data-action="dok-hapus"]').click();
+    await expect(page.locator('#modal-dok-hapus')).toHaveClass(/open/);
+    await page.fill('#h-konfirmasi', 'Keluarga Kedua');
+    await page.fill('#h-sandi', ADMIN.passBaru);
+    await page.click('#btn-dok-hapus');
+    await expect(page.locator('#form-dok-hapus-error')).toContainText('belum sama');
+    await page.fill('#h-konfirmasi', 'Keluarga Kedua (ibu)');
+    await page.click('#btn-dok-hapus');
+    await expect(page.locator('#modal-confirm')).toHaveClass(/open/);
+    await expect(page.locator('#modal-confirm')).toContainText('Cadangannya tersimpan');
+    await page.click('#confirm-yes');
+    await expect(page.locator('#dok-name')).toHaveText('Keluarga Uji');
+    await expect(page.locator('.stat-grid .stat').first()).toContainText('18');
 });
 
 test('akun: hapus admin kedua', async () => {

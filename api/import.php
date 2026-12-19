@@ -13,13 +13,17 @@ require_once __DIR__ . '/../includes/gedcom.php';
 
 function importDispatch(): void
 {
-    requireWrite();
+    requireDocWrite();
     if (($_GET['action'] ?? '') === 'gedcom') {
         importGedcomConvert();
         return;
     }
 
     $mode    = (($_POST['mode'] ?? 'tambah') === 'ganti') ? 'ganti' : 'tambah';
+    if ($mode === 'ganti') {
+        docResolve('kelola'); // mengganti seluruh isi dokumen: hanya pemilik
+    }
+    $sumber  = isset($_POST['sumber_dok']) && $_POST['sumber_dok'] !== '' ? (int) $_POST['sumber_dok'] : null;
     $skip    = (($_POST['skip_duplicates'] ?? '1') === '1');
     $payload = (string) ($_POST['payload'] ?? '');
 
@@ -27,11 +31,11 @@ function importDispatch(): void
         fail('Berkas cadangan kosong atau tidak terbaca.');
     }
     if ($mode === 'ganti' && (string) ($_POST['confirm'] ?? '') !== 'GANTI') {
-        fail('Ketik GANTI untuk mengonfirmasi penggantian seluruh data.');
+        fail('Ketik GANTI untuk mengonfirmasi penggantian seluruh isi dokumen ini.');
     }
 
     try {
-        $parsed = importParse($payload);
+        $parsed = importParse($payload, $sumber);
         $stats  = importApply(db(), $parsed[0], $parsed[1], $mode, $skip);
     } catch (RuntimeException $e) {
         fail($e->getMessage(), 422);

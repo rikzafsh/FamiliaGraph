@@ -61,6 +61,39 @@ function importTanggal(?int $tahun, ?int $bulan, ?int $hari, string $label, stri
     return [$bulan, $hari];
 }
 
+/**
+ * Bila berkas berisi orang dari beberapa dokumen (cadangan seluruh database), ambil hanya dokumen $sumberDok.
+ * Melempar RuntimeException berisi daftar dokumen bila belum dipilih.
+ */
+function importPickDocument(array $data, ?int $sumberDok): array
+{
+    $docs = [];
+    foreach ($data['orang'] as $r) {
+        if (is_array($r) && isset($r['id_dokumen']) && is_numeric($r['id_dokumen'])) {
+            $docs[(int) $r['id_dokumen']] = true;
+        }
+    }
+    if (count($docs) <= 1) {
+        return $data;
+    }
+    if ($sumberDok === null || !isset($docs[$sumberDok])) {
+        $names = [];
+        foreach ($data['dokumen'] ?? [] as $d) {
+            if (is_array($d) && isset($d['id'], $d['nama']) && isset($docs[(int) $d['id']])) {
+                $names[] = '"' . $d['nama'] . '"';
+            }
+        }
+        throw new RuntimeException('Berkas cadangan ini berisi ' . count($docs) . ' dokumen'
+            . ($names ? ' (' . implode(', ', $names) . ')' : '') . '. Pilih satu dokumen yang akan diimpor.');
+    }
+    $keep = function ($r) use ($sumberDok) {
+        return is_array($r) && isset($r['id_dokumen']) && (int) $r['id_dokumen'] === $sumberDok;
+    };
+    $data['orang']      = array_values(array_filter($data['orang'], $keep));
+    $data['pernikahan'] = array_values(array_filter(is_array($data['pernikahan'] ?? null) ? $data['pernikahan'] : [], $keep));
+    return $data;
+}
+
 function importBool($v): int
 {
     if ($v === false || $v === 0 || $v === '0' || $v === 'false') {
@@ -118,12 +151,14 @@ function importBreakCycles(array &$byId): int
  * Baca & bersihkan isi berkas. Mengembalikan [daftarOrang, daftarPernikahan, catatan[]].
  * Melempar RuntimeException jika berkas tidak valid.
  */
-function importParse(string $json): array
+function importParse(string $json, ?int $sumberDok = null): array
 {
     $data = json_decode($json, true);
     if (!is_array($data) || !isset($data['orang']) || !is_array($data['orang'])) {
         throw new RuntimeException('Berkas bukan cadangan FamiliaGraph yang valid (bagian "orang" tidak ditemukan).');
     }
+    // Cadangan seluruh database (berisi beberapa dokumen): hanya satu dokumen yang diimpor sekaligus
+    $data = importPickDocument($data, $sumberDok);
     if (count($data['orang']) > 50000) {
         throw new RuntimeException('Berkas terlalu besar (lebih dari 50.000 orang).');
     }
@@ -300,10 +335,11 @@ function importApply(PDO $pdo, array $orang, array $nikah, string $mode, bool $s
     $cols    = ['nama_lengkap', 'nama_panggilan', 'tahun_lahir', 'tahun_wafat', 'masih_hidup', 'gelar_depan', 'gelar_belakang', 'alamat', 'foto', 'catatan', 'anak_ke', 'jenis_kelamin',
                 'bulan_lahir', 'hari_lahir', 'tempat_lahir', 'lahir_kira', 'bulan_wafat', 'hari_wafat', 'tempat_wafat', 'wafat_kira'];
     $marks   = implode(', ', array_fill(0, count($cols), '?'));
-    $sqlAuto = 'INSERT INTO orang (' . implode(', ', $cols) . ') VALUES (' . $marks . ')';
-    $sqlId   = 'INSERT INTO orang (id, ' . implode(', ', $cols) . ') VALUES (?, ' . $marks . ')';
-    $nAuto   = 'INSERT INTO pernikahan (id_suami, id_istri, tahun_menikah, catatan, status, tahun_cerai) VALUES (?,?,?,?,?,?)';
-    $nId     = 'INSERT INTO pernikahan (id, id_suami, id_istri, tahun_menikah, catatan, status, tahun_cerai) VALUES (?,?,?,?,?,?,?)';
+    // ID dari berkas TIDAK dipakai ulang (juga pada mode ganti): setiap dokumen berbagi tabel yang sama,
+    // jadi orang & pernikahan selalu mendapat id baru dan tautannya dipetakan ulang.
+    $doc     = docId();
+    $sqlAuto = 'INSERT INTO orang (id_dokumen, ' . implode(', ', $cols) . ') VALUES (?, ' . $marks . ')';
+    $nAuto   = 'INSERT INTO pernikahan (id_dokumen, id_suami, id_istri, tahun_menikah, catatan, status, tahun_cerai) VALUES (?,?,?,?,?,?,?)';
 
     $map        = [];   // id di berkas -> id di database
     $created    = [];   // id di berkas -> id baru (hanya yang benar-benar dibuat)
@@ -312,18 +348,20 @@ function importApply(PDO $pdo, array $orang, array $nikah, string $mode, bool $s
     try {
         $existing = [];
         if ($mode === 'tambah' && $skipDup) {
-            foreach ($pdo->query('SELECT id, nama_lengkap, tahun_lahir, jenis_kelamin FROM orang') as $r) {
+            $stEx = $pdo->prepare('SELECT id, nama_lengkap, tahun_lahir, jenis_kelamin FROM orang WHERE id_dokumen = ?');
+            $stEx->execute([$doc]);
+            foreach ($stEx as $r) {
                 $tl = ($r['tahun_lahir'] === null) ? null : (int) $r['tahun_lahir'];
                 $existing[importDupKey($r['nama_lengkap'], $tl, $r['jenis_kelamin'])] = (int) $r['id'];
             }
         }
-        if ($mode === 'ganti') {
-            $pdo->exec('DELETE FROM pernikahan');
-            $pdo->exec('UPDATE orang SET id_ayah = NULL, id_ibu = NULL');
-            $pdo->exec('DELETE FROM orang');
+        if ($mode === 'ganti') { // hanya isi dokumen aktif; dokumen lain tidak tersentuh
+            $pdo->prepare('DELETE FROM pernikahan WHERE id_dokumen = ?')->execute([$doc]);
+            $pdo->prepare('UPDATE orang SET id_ayah = NULL, id_ibu = NULL WHERE id_dokumen = ?')->execute([$doc]);
+            $pdo->prepare('DELETE FROM orang WHERE id_dokumen = ?')->execute([$doc]);
         }
 
-        $stIns = $pdo->prepare($mode === 'ganti' ? $sqlId : $sqlAuto);
+        $stIns = $pdo->prepare($sqlAuto);
         foreach ($orang as $o) {
             $k = importDupKey($o['nama_lengkap'], $o['tahun_lahir'], $o['jenis_kelamin']);
             if ($mode === 'tambah' && $skipDup && isset($existing[$k])) {
@@ -331,15 +369,12 @@ function importApply(PDO $pdo, array $orang, array $nikah, string $mode, bool $s
                 $stats['orang_dilewati']++;
                 continue;
             }
-            $vals = [];
-            if ($mode === 'ganti') {
-                $vals[] = $o['id'];
-            }
+            $vals = [$doc];
             foreach ($cols as $c) {
                 $vals[] = $o[$c];
             }
             $stIns->execute($vals);
-            $newId = ($mode === 'ganti') ? $o['id'] : (int) $pdo->lastInsertId();
+            $newId = (int) $pdo->lastInsertId();
             $map[$o['id']]     = $newId;
             $created[$o['id']] = $newId;
             $stats['orang_baru']++;
@@ -367,7 +402,6 @@ function importApply(PDO $pdo, array $orang, array $nikah, string $mode, bool $s
 
         // Pernikahan
         $stMarAuto = $pdo->prepare($nAuto);
-        $stMarId   = $pdo->prepare($nId);
         foreach ($nikah as $m) {
             $a = $map[$m['a']] ?? null;
             $b = $map[$m['b']] ?? null;
@@ -375,13 +409,8 @@ function importApply(PDO $pdo, array $orang, array $nikah, string $mode, bool $s
                 $stats['pernikahan_dilewati']++;
                 continue;
             }
-            if ($mode === 'ganti' && $m['id'] > 0) {
-                $stMarId->execute([$m['id'], $a, $b, $m['tahun_menikah'], $m['catatan'], $m['status'], $m['tahun_cerai']]);
-                $mid = $m['id'];
-            } else {
-                $stMarAuto->execute([$a, $b, $m['tahun_menikah'], $m['catatan'], $m['status'], $m['tahun_cerai']]);
-                $mid = (int) $pdo->lastInsertId();
-            }
+            $stMarAuto->execute([$doc, $a, $b, $m['tahun_menikah'], $m['catatan'], $m['status'], $m['tahun_cerai']]);
+            $mid = (int) $pdo->lastInsertId();
             $createdMar[] = $mid;
             $stats['pernikahan_baru']++;
         }
@@ -403,7 +432,8 @@ function importApply(PDO $pdo, array $orang, array $nikah, string $mode, bool $s
             $after['pernikahan'][] = [(int) $mid, rowHash(snapPernikahan($pdo, (int) $mid))];
         }
     } else {
-        $pdo->exec('UPDATE riwayat SET diurungkan = 2'); // catatan lama kedaluwarsa: datanya sudah diganti seluruhnya
+        // catatan lama dokumen ini kedaluwarsa: datanya sudah diganti seluruhnya
+        $pdo->prepare('UPDATE riwayat SET diurungkan = 2 WHERE id_dokumen = ?')->execute([$doc]);
         $after = ['mode' => 'ganti', 'cadangan' => $stats['cadangan']];
     }
     auditLog($pdo, 'impor', 'sistem', null,

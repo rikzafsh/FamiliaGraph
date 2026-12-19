@@ -10,11 +10,14 @@
         auth: 'api/auth.php', graph: 'api/graph.php', orang: 'api/orang.php',
         nikah: 'api/pernikahan.php', seed: 'api/seed.php',
         riwayat: 'api/riwayat.php', backup: 'api/backup.php', impor: 'api/import.php',
-        pengguna: 'api/pengguna.php',
+        pengguna: 'api/pengguna.php', dok: 'api/dokumen.php', ekspor: 'api/export.php',
     };
+    // Endpoint yang bekerja pada satu dokumen: parameter dok ditambahkan otomatis oleh api()
+    const DOC_APIS = [API.graph, API.orang, API.nikah, API.seed, API.riwayat, API.impor, API.ekspor];
 
     const S = {
-        auth: { logged_in: false, csrf: '', username: null, public_read: true },
+        auth: { logged_in: false, csrf: '', username: null, public_read: false, pengelola: false },
+        dok: null, doks: [],  // dokumen aktif {id, nama, peran, ...} & semua dokumen yang dapat diakses
         orang: [], nikah: [], idx: null, loaded: false,
         route: 'beranda', params: {},
         people: { q: '', status: 'all', gender: 'all', sort: 'nama', limit: 50 },
@@ -31,7 +34,17 @@
     const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
     const person = (id) => S.idx.people.get(Number(id));
     const initials = (p) => (p.nama_lengkap || '?').trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join('').toUpperCase();
-    const isAdmin = () => S.auth.logged_in;
+    // "Admin" = boleh mengubah dokumen aktif (pemilik atau editor). Pembaca hanya melihat.
+    const isAdmin = () => S.auth.logged_in && !!S.dok && S.dok.peran !== 'pembaca';
+    const isOwner = () => S.auth.logged_in && !!S.dok && S.dok.peran === 'pemilik';
+    const PERAN_LABEL = { pemilik: 'Pemilik', editor: 'Editor', pembaca: 'Pembaca' };
+
+    function withDok(url) {
+        if (!S.dok) return url;
+        const base = url.split('?')[0];
+        if (!DOC_APIS.includes(base) || /[?&]dok=/.test(url)) return url;
+        return url + (url.includes('?') ? '&' : '?') + 'dok=' + encodeURIComponent(S.dok.id);
+    }
 
     function safeStore(key, val) { try { localStorage.setItem(key, val); } catch (e) { /* abaikan */ } }
 
@@ -81,6 +94,7 @@
     }
 
     async function api(url, opts) {
+        url = withDok(url);
         const o = Object.assign({ method: 'GET', body: null, retried: false }, opts || {});
         const init = { method: o.method, credentials: 'same-origin', headers: {} };
         if (o.method === 'POST') { init.body = o.body; init.headers['X-CSRF-Token'] = S.auth.csrf; if (S.batch) init.headers['X-Batch-Id'] = S.batch; }
@@ -94,6 +108,9 @@
             await loadAuth();
             return api(url, Object.assign({}, o, { retried: true }));
         }
+        if ((json.code === 'dokumen' || json.code === 'no_dokumen') && S.dok && !/[?&]action=list\b/.test(url) && !url.startsWith(API.dok)) {
+            setTimeout(onDokGone, 0); // dokumen dihapus atau aksesnya dicabut di perangkat/akun lain
+        }
         if (res.status === 401 && json.code === 'auth' && S.auth.logged_in) {
             // Sesi berakhir di server (mis. kata sandi diganti di perangkat lain): tampilkan sebagai pengunjung lagi
             loadAuth().catch(() => { /* abaikan */ });
@@ -102,32 +119,102 @@
         return json;
     }
 
+    function setAuth(j) {
+        S.auth = { logged_in: !!j.logged_in, csrf: j.csrf, username: j.username || null, public_read: false, pengelola: !!j.pengelola };
+    }
+
     async function loadAuth() {
         const j = await api(API.auth + '?action=status');
-        S.auth = { logged_in: j.logged_in, csrf: j.csrf, username: j.username, public_read: j.public_read };
+        setAuth(j);
         applyAuthUi();
     }
 
     function applyAuthUi() {
-        document.body.classList.toggle('is-admin', S.auth.logged_in);
+        const b = document.body.classList;
+        b.toggle('is-logged', S.auth.logged_in);
+        b.toggle('is-admin', isAdmin());
+        b.toggle('is-owner', isOwner());
+        b.toggle('is-pengelola', S.auth.logged_in && S.auth.pengelola);
         $('#user-name').textContent = S.auth.username || '';
+        $('#dok-name').textContent = S.dok ? S.dok.nama : 'Dokumen';
+        $('#dok-btn').title = S.dok ? `Dokumen: ${S.dok.nama} (${PERAN_LABEL[S.dok.peran] || ''}) — klik untuk berpindah atau mengelola` : 'Pilih atau buat dokumen';
+        $$('.dok-label').forEach((el) => { el.textContent = S.dok ? S.dok.nama : ''; });
+        $$('a[data-export]').forEach((a) => {
+            a.href = S.dok ? `${API.ekspor}?format=${a.dataset.export}&dok=${S.dok.id}` : '#';
+        });
+    }
+
+    /* ---------------- Dokumen ---------------- */
+    const dokKey = () => 'fg-dok-' + (S.auth.username || '');
+
+    // Muat daftar dokumen dan tentukan dokumen aktif (pilihan terakhir di browser ini, lalu yang diingat server).
+    async function loadDokumen(preferId) {
+        const j = await api(API.dok + '?action=list');
+        S.doks = j.items || [];
+        let stored = null;
+        try { stored = Number(localStorage.getItem(dokKey())) || null; } catch (e) { /* abaikan */ }
+        const want = [preferId, S.dok && S.dok.id, stored, j.aktif].find((id) => id && S.doks.some((d) => d.id === id));
+        S.dok = want ? S.doks.find((d) => d.id === want) : (S.doks[0] || null);
+        if (S.dok) safeStore(dokKey(), String(S.dok.id));
+        applyAuthUi();
+        return S.dok;
+    }
+
+    function clearFamilyData() {
+        S.orang = []; S.nikah = []; S.idx = FG.buildIndex([], []); S.loaded = false;
+        S.tree.rootId = null; S.tree.collapsed = new Set(); S.tree.focusId = null; S.tree.dirty = true;
+        S.people.q = ''; S.people.limit = 50; S.hist = { items: [], total: 0 };
+        const q = $('#search-orang'); if (q) q.value = '';
+    }
+
+    // Tampilkan data sesuai status masuk & dokumen: layar kunci, layar "belum ada dokumen", atau silsilah.
+    async function loadData() {
+        $('#lock-screen').hidden = true; $('#nodoc-screen').hidden = true;
+        if (!S.auth.logged_in) { clearFamilyData(); $('#lock-screen').hidden = false; applyAuthUi(); return; }
+        await loadDokumen();
+        if (!S.dok) { clearFamilyData(); $('#nodoc-screen').hidden = false; return; }
+        await loadGraph();
+    }
+
+    async function switchDok(id) {
+        const d = S.doks.find((x) => x.id === Number(id));
+        if (!d) return;
+        S.dok = d;
+        safeStore(dokKey(), String(d.id));
+        clearFamilyData();
+        applyAuthUi();
+        closeAllModals();
+        try { await loadGraph(); } catch (e) { toast(e.message, true); }
+        toast('Membuka dokumen "' + d.nama + '"');
+        go(S.route === 'riwayat' ? 'riwayat' : 'beranda');
+    }
+
+    // Dokumen aktif tidak ada lagi / akses dicabut: pindah ke dokumen lain yang masih dapat diakses
+    async function onDokGone() {
+        S.dok = null;
+        try { await loadData(); applyRoute(); } catch (e) { showAppError(e.message); }
     }
 
     async function loadGraph() {
         const j = await api(API.graph);
+        if (j.dokumen && S.dok && j.dokumen.id === S.dok.id) { // peran bisa berubah (mis. dibagikan ulang sebagai pembaca)
+            S.dok.peran = j.dokumen.peran; S.dok.nama = j.dokumen.nama;
+            applyAuthUi();
+        }
         S.orang = j.orang; S.nikah = j.pernikahan;
         S.idx = FG.buildIndex(S.orang, S.nikah);
         S.loaded = true;
         S.tree.dirty = true;
         $('#app-error').hidden = true;
         $('#lock-screen').hidden = true;
+        $('#nodoc-screen').hidden = true;
         renderAll();
     }
 
     async function boot() {
         try {
             await loadAuth();
-            await loadGraph();
+            await loadData();
         } catch (e) {
             if (e.status === 401 && e.code === 'auth') {
                 $('#lock-screen').hidden = false;
@@ -1958,11 +2045,11 @@
     function fmtSize(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
 
     function enterRiwayat() {
-        const ok = isAdmin();
+        const ok = S.auth.logged_in && !!S.dok;
         $('#riwayat-locked').hidden = ok;
         $('#riwayat-body').hidden = !ok;
         if (!ok) return;
-        loadBackups();
+        if (S.auth.pengelola) loadBackups(); // cadangan seluruh database: hanya pengelola akun
         loadHistory(true);
     }
 
@@ -2027,7 +2114,7 @@
                 <div class="hist-head"><span class="hist-time">${esc(fmtTime(first.waktu))}</span>
                     <span class="muted small">${first.pengguna ? 'oleh ' + esc(first.pengguna) : ''}</span> ${badge}</div>
                 <ul class="hist-items">${lines}</ul>
-                ${open.length ? `<div class="hist-actions"><button type="button" class="btn btn-light btn-sm" data-action="history-undo" data-kelompok="${esc(g.kelompok)}" data-count="${open.length}">↶ ${open.length > 1 ? 'Urungkan semua (' + open.length + ')' : 'Urungkan'}</button></div>` : ''}
+                ${open.length && isAdmin() ? `<div class="hist-actions"><button type="button" class="btn btn-light btn-sm" data-action="history-undo" data-kelompok="${esc(g.kelompok)}" data-count="${open.length}">↶ ${open.length > 1 ? 'Urungkan semua (' + open.length + ')' : 'Urungkan'}</button></div>` : ''}
             </div>`;
         }).join('');
     }
@@ -2119,7 +2206,7 @@
 
     function openImport() {
         if (!isAdmin()) { openLogin(); return; }
-        IMP.text = ''; IMP.valid = false;
+        IMP.text = ''; IMP.valid = false; IMP.sumber = null; IMP.docIds = []; IMP.data = null; IMP.gedNotes = [];
         $('#form-impor').reset();
         $('#imp-preview').hidden = true; $('#imp-modes').hidden = true; $('#imp-confirm-wrap').hidden = true;
         $('#btn-impor').disabled = true;
@@ -2153,16 +2240,36 @@
             catch (e) { showFormError('form-impor-error', 'Berkas bukan cadangan JSON FamiliaGraph maupun GEDCOM yang valid.'); return; }
         }
         if (!data || !Array.isArray(data.orang)) { showFormError('form-impor-error', 'Berkas ini bukan cadangan FamiliaGraph (bagian "orang" tidak ditemukan).'); return; }
-        const existing = new Set(Array.from(S.idx.people.values()).map((p) => dupKey(p.nama_lengkap, p.tahun_lahir, p.jenis_kelamin)));
-        const dup = data.orang.filter((o) => existing.has(dupKey(o.nama_lengkap || '', o.tahun_lahir, o.jenis_kelamin))).length;
-        const nikah = Array.isArray(data.pernikahan) ? data.pernikahan.length : 0;
-        $('#imp-preview').innerHTML = `<p style="margin:0"><strong>${data.orang.length}</strong> orang dan <strong>${nikah}</strong> pernikahan dalam berkas.
-            ${dup ? `<strong>${dup}</strong> orang tampak sudah ada di data Anda.` : 'Tidak ada yang tampak sama dengan data Anda.'}
-            ${data.diekspor_pada ? `<span class="muted small"> Diekspor ${esc(fmtTime(String(data.diekspor_pada).replace('T', ' ')))}.</span>` : ''}</p>
-            ${gedNotes.length ? `<ul class="checklist small" style="margin:8px 0 0">${gedNotes.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}`;
-        $('#imp-preview').hidden = false; $('#imp-modes').hidden = false;
+        // Cadangan seluruh database berisi beberapa dokumen: pengguna memilih satu yang akan diimpor
+        const docIds = Array.from(new Set(data.orang.map((o) => o && o.id_dokumen).filter((v) => v !== null && v !== undefined).map(Number)));
+        IMP.data = data; IMP.gedNotes = gedNotes;
+        IMP.sumber = docIds.length > 1 ? docIds[0] : null;
+        IMP.docIds = docIds;
+        renderImportPreview();
+        $('#imp-modes').hidden = false;
         IMP.valid = true;
         updateImportState();
+    }
+
+    function renderImportPreview() {
+        const data = IMP.data;
+        const pick = (arr) => (IMP.sumber === null ? arr : arr.filter((r) => r && Number(r.id_dokumen) === IMP.sumber));
+        const orang = pick(data.orang);
+        const nikah = pick(Array.isArray(data.pernikahan) ? data.pernikahan : []).length;
+        const existing = new Set(Array.from(S.idx.people.values()).map((p) => dupKey(p.nama_lengkap, p.tahun_lahir, p.jenis_kelamin)));
+        const dup = orang.filter((o) => existing.has(dupKey(o.nama_lengkap || '', o.tahun_lahir, o.jenis_kelamin))).length;
+        const names = {};
+        (Array.isArray(data.dokumen) ? data.dokumen : []).forEach((d) => { if (d && d.id != null) names[Number(d.id)] = d.nama; });
+        const picker = IMP.sumber === null ? '' : `
+            <label class="field" style="margin:0 0 8px"><span>Berkas ini adalah cadangan seluruh database berisi ${IMP.docIds.length} dokumen. Pilih yang akan diimpor ke <strong>${esc(S.dok ? S.dok.nama : '')}</strong>:</span>
+                <select id="imp-sumber">${IMP.docIds.map((id) => `<option value="${id}" ${id === IMP.sumber ? 'selected' : ''}>${esc(names[id] || 'Dokumen #' + id)} (${data.orang.filter((o) => Number(o.id_dokumen) === id).length} orang)</option>`).join('')}</select></label>`;
+        $('#imp-preview').innerHTML = `${picker}<p style="margin:0"><strong>${orang.length}</strong> orang dan <strong>${nikah}</strong> pernikahan dalam berkas.
+            ${dup ? `<strong>${dup}</strong> orang tampak sudah ada di dokumen ini.` : 'Tidak ada yang tampak sama dengan isi dokumen ini.'}
+            ${data.diekspor_pada ? `<span class="muted small"> Diekspor ${esc(fmtTime(String(data.diekspor_pada).replace('T', ' ')))}.</span>` : ''}</p>
+            ${IMP.gedNotes.length ? `<ul class="checklist small" style="margin:8px 0 0">${IMP.gedNotes.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}`;
+        $('#imp-preview').hidden = false;
+        const sel = $('#imp-sumber');
+        if (sel) sel.addEventListener('change', () => { IMP.sumber = Number(sel.value); renderImportPreview(); });
     }
 
     function updateImportState() {
@@ -2171,7 +2278,7 @@
         $('#imp-confirm-wrap').hidden = mode !== 'ganti';
         $('#btn-impor').disabled = !(IMP.valid && (mode !== 'ganti' || $('#imp-confirm').value.trim() === 'GANTI'));
         $('#btn-impor').className = 'btn ' + (mode === 'ganti' ? 'btn-danger' : 'btn-primary');
-        $('#btn-impor').textContent = mode === 'ganti' ? 'Ganti seluruh data' : 'Impor';
+        $('#btn-impor').textContent = mode === 'ganti' ? 'Ganti seluruh isi dokumen' : 'Impor';
     }
 
     async function submitImport(e) {
@@ -2182,6 +2289,7 @@
         fd.set('payload', IMP.text); fd.set('mode', mode);
         fd.set('skip_duplicates', $('#imp-skip').checked ? '1' : '0');
         if (mode === 'ganti') fd.set('confirm', $('#imp-confirm').value.trim());
+        if (IMP.sumber !== null && IMP.sumber !== undefined) fd.set('sumber_dok', IMP.sumber);
         const btn = $('#btn-impor');
         btn.disabled = true; btn.textContent = 'Mengimpor…';
         try {
@@ -2219,11 +2327,12 @@
         btn.disabled = true; btn.textContent = 'Memeriksa…';
         try {
             const j = await api(API.auth + '?action=login', { method: 'POST', body: fd });
-            S.auth = { logged_in: j.logged_in, csrf: j.csrf, username: j.username, public_read: j.public_read };
+            setAuth(j);
+            S.dok = null;
             applyAuthUi();
             closeModal('modal-login');
             toast('Selamat datang, ' + j.username + '!');
-            await loadGraph();
+            await loadData();
             applyRoute();
         } catch (err) {
             showFormError('form-login-error', err.message);
@@ -2253,9 +2362,9 @@
         const list = $('#akun-list');
         try {
             const j = await api(API.pengguna + '?action=list');
-            list.innerHTML = j.items.map((u) => `<li><div><strong>${esc(u.username)}</strong>${u.saya ? ' <span class="badge badge-alive">Anda</span>' : ''}
-                <div class="muted small">${u.terakhir_masuk ? 'Terakhir masuk ' + esc(fmtTime(u.terakhir_masuk)) : 'Belum pernah masuk'}</div></div>
-                ${u.saya ? '' : `<div class="akun-actions">
+            list.innerHTML = j.items.map((u) => `<li><div><strong>${esc(u.username)}</strong>${u.saya ? ' <span class="badge badge-alive">Anda</span>' : ''}${u.pengelola ? '<span class="badge-peran">Pengelola akun</span>' : ''}
+                ${j.saya_pengelola ? `<div class="muted small">${u.terakhir_masuk ? 'Terakhir masuk ' + esc(fmtTime(u.terakhir_masuk)) : 'Belum pernah masuk'}</div>` : ''}</div>
+                ${u.saya || !j.saya_pengelola ? '' : `<div class="akun-actions">
                     <button type="button" class="btn btn-light btn-sm" data-action="akun-reset" data-id="${u.id}" data-name="${esc(u.username)}">Atur ulang sandi</button>
                     <button type="button" class="btn btn-light btn-sm" data-action="akun-hapus" data-id="${u.id}" data-name="${esc(u.username)}">Hapus</button></div>`}</li>`).join('');
         } catch (err) {
@@ -2272,12 +2381,12 @@
         return '';
     }
 
-    async function akunPost(action, fd, errBox, btn) {
+    async function akunPost(action, fd, errBox, btn, url) {
         showFormError(errBox, '');
         const label = btn.textContent;
         btn.disabled = true; btn.textContent = 'Memproses…';
         try {
-            return await api(API.pengguna + '?action=' + action, { method: 'POST', body: fd });
+            return await api(url || API.pengguna + '?action=' + action, { method: 'POST', body: fd });
         } catch (err) {
             if (err.status === 401) { closeAllModals(); openLogin('Sesi Anda sudah berakhir. Silakan masuk kembali.'); return null; }
             showFormError(errBox, err.message);
@@ -2326,6 +2435,7 @@
         const fd = new FormData();
         fd.set('username', username); fd.set('password', $('#a-baru').value);
         fd.set('confirm', $('#a-ulang').value); fd.set('sandi_saya', $('#a-saya').value);
+        fd.set('pengelola', $('#a-pengelola').checked ? '1' : '0');
         const j = await akunPost('tambah', fd, 'form-akun-baru-error', $('#btn-akun-baru'));
         if (!j) return;
         $('#form-akun-baru').reset();
@@ -2370,13 +2480,175 @@
         loadAkun();
     }
 
+    /* ============================================================
+       DOKUMEN (pilih, buat, ubah nama, bagikan, hapus)
+       ============================================================ */
+    const DK = { mode: 'buat' };
+
+    async function openDokumen() {
+        if (!S.auth.logged_in) { openLogin(); return; }
+        try { await loadDokumen(); } catch (err) { toast(err.message, true); return; }
+        renderDokumen();
+        openModal('modal-dokumen');
+    }
+
+    function renderDokumen() {
+        const cur = S.dok;
+        const fmtCount = (n) => n + ' orang';
+        $('#dok-current').innerHTML = cur ? `
+            <div class="muted small">Dokumen yang sedang dibuka</div>
+            <h3>${esc(cur.nama)} <span class="badge-peran">${esc(PERAN_LABEL[cur.peran] || '')}</span></h3>
+            ${cur.deskripsi ? `<p class="muted small" style="margin:2px 0 6px">${esc(cur.deskripsi)}</p>` : ''}
+            <div class="muted small">${fmtCount(cur.jumlah_orang)}${cur.peran !== 'pemilik' && cur.pemilik ? ' · milik ' + esc(cur.pemilik) : ''}</div>
+            <div class="quick-actions" style="margin-top:10px">
+                <a class="btn btn-light btn-sm" href="${API.ekspor}?format=json&dok=${cur.id}">⬇ JSON</a>
+                <a class="btn btn-light btn-sm" href="${API.ekspor}?format=gedcom&dok=${cur.id}">⬇ GEDCOM</a>
+                <a class="btn btn-light btn-sm" href="${API.ekspor}?format=csv&dok=${cur.id}">⬇ CSV</a>
+                ${cur.peran === 'pemilik' ? `
+                    <button type="button" class="btn btn-light btn-sm" data-action="dok-ubah">✏️ Ubah nama</button>
+                    <button type="button" class="btn btn-light btn-sm" data-action="dok-bagikan">👥 Bagikan</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-action="dok-hapus">Hapus dokumen…</button>`
+                : `<button type="button" class="btn btn-ghost btn-sm" data-action="dok-keluar">Berhenti mengakses</button>`}
+            </div>` : '<p class="muted" style="margin:0">Belum ada dokumen yang dibuka.</p>';
+        $('#dok-list').innerHTML = S.doks.length ? S.doks.map((d) => `
+            <li class="${cur && d.id === cur.id ? 'aktif' : ''}">
+                <div><strong>${esc(d.nama)}</strong><span class="badge-peran">${esc(PERAN_LABEL[d.peran] || '')}</span>
+                    <div class="muted small">${fmtCount(d.jumlah_orang)}${d.peran !== 'pemilik' && d.pemilik ? ' · milik ' + esc(d.pemilik) : ''}</div></div>
+                ${cur && d.id === cur.id ? '<span class="muted small">Sedang dibuka</span>'
+                    : `<button type="button" class="btn btn-light btn-sm" data-action="dok-pilih" data-id="${d.id}">Buka</button>`}
+            </li>`).join('') : '<li class="muted">Belum ada dokumen.</li>';
+    }
+
+    function openDokForm(mode) {
+        if (!S.auth.logged_in) { openLogin(); return; }
+        DK.mode = mode;
+        $('#form-dok').reset();
+        showFormError('form-dok-error', '');
+        const ubah = mode === 'ubah' && S.dok;
+        $('#dok-form-title').textContent = ubah ? 'Ubah dokumen' : 'Dokumen baru';
+        $('#btn-dok').textContent = ubah ? 'Simpan' : 'Buat dokumen';
+        $('#d-contoh-wrap').hidden = !!ubah;
+        $('#d-nama').value = ubah ? S.dok.nama : '';
+        $('#d-deskripsi').value = ubah ? (S.dok.deskripsi || '') : '';
+        openModal('modal-dok-form');
+    }
+
+    async function submitDok(e) {
+        e.preventDefault();
+        const nama = $('#d-nama').value.trim();
+        if (!nama) { showFormError('form-dok-error', 'Nama dokumen wajib diisi.'); $('#d-nama').focus(); return; }
+        const fd = new FormData();
+        fd.set('nama', nama); fd.set('deskripsi', $('#d-deskripsi').value.trim());
+        const ubah = DK.mode === 'ubah';
+        if (ubah) fd.set('dok', S.dok.id); else fd.set('contoh', $('#d-contoh').checked ? '1' : '0');
+        const j = await akunPost(null, fd, 'form-dok-error', $('#btn-dok'), API.dok + '?action=' + (ubah ? 'ubah' : 'buat'));
+        if (!j) return;
+        closeModal('modal-dok-form');
+        toast(j.message);
+        if (ubah) {
+            await loadDokumen(S.dok.id);
+            if (topModal() === 'modal-dokumen') renderDokumen();
+        } else {
+            await loadDokumen(j.dokumen.id);
+            clearFamilyData();
+            closeAllModals();
+            await loadData();
+            go('beranda');
+        }
+    }
+
+    async function openBagikan() {
+        if (!isOwner()) return;
+        $('#form-dok-bagikan').reset();
+        showFormError('form-dok-bagikan-error', '');
+        $('#dok-bagikan-title').textContent = 'Bagikan "' + S.dok.nama + '"';
+        openModal('modal-dok-bagikan');
+        loadAkses();
+        try { // saran nama pengguna
+            const j = await api(API.pengguna + '?action=list');
+            $('#b-username-list').innerHTML = j.items.filter((u) => !u.saya).map((u) => `<option value="${esc(u.username)}">`).join('');
+        } catch (e) { /* tidak wajib */ }
+    }
+
+    async function loadAkses() {
+        const list = $('#dok-akses-list');
+        list.innerHTML = '<li class="muted">Memuat…</li>';
+        try {
+            const j = await api(`${API.dok}?action=akses&dok=${S.dok.id}`);
+            list.innerHTML = j.items.length ? j.items.map((a) => `<li><div><strong>${esc(a.username)}</strong><span class="badge-peran">${esc(PERAN_LABEL[a.peran])}</span></div>
+                <button type="button" class="btn btn-light btn-sm" data-action="dok-cabut" data-id="${a.id_pengguna}" data-name="${esc(a.username)}">Cabut akses</button></li>`).join('')
+                : '<li class="muted">Belum dibagikan kepada siapa pun. Hanya Anda yang dapat membuka dokumen ini.</li>';
+        } catch (err) { list.innerHTML = `<li class="muted">${esc(err.message)}</li>`; }
+    }
+
+    async function submitBagikan(e) {
+        e.preventDefault();
+        const username = $('#b-username').value.trim();
+        if (!username) { showFormError('form-dok-bagikan-error', 'Isi nama pengguna yang akan diberi akses.'); return; }
+        const fd = new FormData();
+        fd.set('dok', S.dok.id); fd.set('username', username); fd.set('peran', $('#b-peran').value);
+        const j = await akunPost(null, fd, 'form-dok-bagikan-error', $('#btn-dok-bagikan'), API.dok + '?action=bagikan');
+        if (!j) return;
+        $('#b-username').value = '';
+        toast(j.message);
+        loadAkses();
+    }
+
+    async function cabutAkses(id, name) {
+        const ok = await confirmDialog({ title: 'Cabut akses?', html: `<p><strong>${esc(name)}</strong> tidak akan dapat membuka dokumen ini lagi.</p>`, confirmText: 'Cabut akses', danger: true });
+        if (!ok) return;
+        const fd = new FormData(); fd.set('dok', S.dok.id); fd.set('id_pengguna', id);
+        try { const j = await api(API.dok + '?action=cabut', { method: 'POST', body: fd }); toast(j.message); loadAkses(); }
+        catch (err) { toast(err.message, true); }
+    }
+
+    async function keluarDok() {
+        const d = S.dok;
+        const ok = await confirmDialog({ title: 'Berhenti mengakses dokumen?', html: `<p>Anda tidak akan dapat membuka <strong>${esc(d.nama)}</strong> lagi, kecuali pemiliknya membagikannya kembali. Datanya tidak terhapus.</p>`, confirmText: 'Berhenti mengakses', danger: true });
+        if (!ok) return;
+        const fd = new FormData(); fd.set('dok', d.id);
+        try {
+            const j = await api(API.dok + '?action=keluar', { method: 'POST', body: fd });
+            toast(j.message);
+            S.dok = null; try { localStorage.removeItem(dokKey()); } catch (e) { /* abaikan */ }
+            closeAllModals();
+            await loadData(); go('beranda');
+        } catch (err) { toast(err.message, true); }
+    }
+
+    function openHapusDok() {
+        if (!isOwner()) return;
+        $('#form-dok-hapus').reset();
+        showFormError('form-dok-hapus-error', '');
+        $('#dok-hapus-nama').textContent = S.dok.nama;
+        $('#dok-hapus-intro').innerHTML = `Dokumen <strong>${esc(S.dok.nama)}</strong> beserta <strong>${S.dok.jumlah_orang} orang</strong>, seluruh pernikahan,
+            dan riwayatnya akan dihapus, juga bagi orang yang menerima bagiannya. Dokumen lain tidak tersentuh.
+            Cadangan seluruh database dibuat otomatis lebih dulu, tetapi sebaiknya <a href="${API.ekspor}?format=json&dok=${S.dok.id}">unduh ekspor JSON dokumen ini</a> sebelum melanjutkan.`;
+        openModal('modal-dok-hapus');
+    }
+
+    async function submitHapusDok(e) {
+        e.preventDefault();
+        if ($('#h-konfirmasi').value.trim() !== S.dok.nama) { showFormError('form-dok-hapus-error', 'Nama yang diketik belum sama persis dengan nama dokumen.'); $('#h-konfirmasi').focus(); return; }
+        if (!$('#h-sandi').value) { showFormError('form-dok-hapus-error', 'Isi kata sandi Anda.'); $('#h-sandi').focus(); return; }
+        const fd = new FormData();
+        fd.set('dok', S.dok.id); fd.set('konfirmasi', $('#h-konfirmasi').value.trim()); fd.set('sandi_saya', $('#h-sandi').value);
+        const j = await akunPost(null, fd, 'form-dok-hapus-error', $('#btn-dok-hapus'), API.dok + '?action=hapus');
+        if (!j) return;
+        S.dok = null; try { localStorage.removeItem(dokKey()); } catch (err) { /* abaikan */ }
+        closeAllModals();
+        await confirmDialog({ title: 'Dokumen dihapus', html: `<p>${esc(j.message)}</p>`, confirmText: 'Mengerti', single: true, danger: false });
+        await loadData(); go('beranda');
+    }
+
     async function logout() {
         try {
             const j = await api(API.auth + '?action=logout', { method: 'POST', body: new FormData() });
-            S.auth = { logged_in: j.logged_in, csrf: j.csrf, username: null, public_read: j.public_read };
-            applyAuthUi();
+            setAuth(j);
+            S.dok = null; S.doks = [];
+            closeAllModals();
             toast('Anda telah keluar');
-            try { await loadGraph(); } catch (e) { if (e.status === 401) { S.loaded = false; $('#lock-screen').hidden = false; } }
+            await loadData(); // data keluarga dihapus dari memori halaman; layar kunci tampil
             applyRoute();
         } catch (err) { toast(err.message, true); }
     }
@@ -2389,6 +2661,14 @@
         'retry': () => boot(),
         'open-login': () => openLogin(),
         'open-akun': () => openAkun(),
+        'open-dokumen': () => openDokumen(),
+        'open-dokumen-baru': () => openDokForm('buat'),
+        'dok-pilih': (d) => switchDok(Number(d.id)),
+        'dok-ubah': () => openDokForm('ubah'),
+        'dok-bagikan': () => openBagikan(),
+        'dok-cabut': (d) => cabutAkses(Number(d.id), d.name),
+        'dok-keluar': () => keluarDok(),
+        'dok-hapus': () => openHapusDok(),
         'akun-keluar-lain': () => akunKeluarLain(),
         'akun-reset': (d) => openAkunAksi('reset', Number(d.id), d.name),
         'akun-hapus': (d) => openAkunAksi('hapus', Number(d.id), d.name),
@@ -2492,6 +2772,9 @@
         $('#form-sandi').addEventListener('submit', submitSandi);
         $('#form-akun-baru').addEventListener('submit', submitAkunBaru);
         $('#form-akun-aksi').addEventListener('submit', submitAkunAksi);
+        $('#form-dok').addEventListener('submit', submitDok);
+        $('#form-dok-bagikan').addEventListener('submit', submitBagikan);
+        $('#form-dok-hapus').addEventListener('submit', submitHapusDok);
         $('#form-relatif').addEventListener('submit', submitRelative);
         $('#form-impor').addEventListener('submit', submitImport);
         $('#imp-file').addEventListener('change', onImportFile);

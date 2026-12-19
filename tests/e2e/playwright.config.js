@@ -19,6 +19,13 @@ module.exports = defineConfig({
         screenshot: 'only-on-failure',
     },
     projects: [
-        { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
+        {
+            name: 'desktop',
+            use: {
+                ...devices['Desktop Chrome'],
+                // Opsional: pakai Chrome/Chromium yang sudah terpasang (mis. E2E_CHROME=/usr/bin/google-chrome)
+                launchOptions: process.env.E2E_CHROME ? { executablePath: process.env.E2E_CHROME } : {},
+            },
+        },
     ],
 });

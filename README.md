@@ -51,7 +51,7 @@ dan cek hubungan kekerabatan (sepupu, paman, ipar, kakek buyut, dst.).
 index.php          halaman aplikasi (otomatis ke install.php jika belum terpasang)
 install.php        wizard pemasangan (terkunci setelah ada admin)
 config.php         pengaturan (timpa lewat config.local.php)
-api/               auth · pengguna · graph · orang · pernikahan · export · import · riwayat · backup · seed  (semua JSON)
+api/               auth · pengguna · dokumen · graph · orang · pernikahan · export · import · riwayat · backup · seed  (semua JSON)
 includes/          bootstrap (DB, sesi, CSRF) · schema · seed · response
 assets/js/graph.js logika silsilah murni (bagan, hubungan, statistik) — diuji
 assets/js/app.js   antarmuka
@@ -67,9 +67,45 @@ uploads/           foto anggota (harus dapat ditulis server)
 
 | Konstanta | Fungsi |
 |---|---|
-| `PUBLIC_READ` | `true`: pengunjung boleh melihat · `false`: wajib login untuk melihat |
-| `HIDE_PRIVATE_FOR_VISITORS` | sembunyikan alamat & catatan dari yang belum login |
+| `PUBLIC_READ` | tidak berlaku lagi sejak fitur dokumen: silsilah selalu wajib login |
+| `HIDE_PRIVATE_FOR_VISITORS` | lapisan pengaman tambahan: sembunyikan alamat, catatan, tanggal lahir lengkap dari yang belum login |
 | `DEBUG` | `true` menampilkan detail error teknis (hanya untuk pengembangan) |
+
+## Dokumen: beberapa silsilah terpisah
+
+Satu **dokumen** berisi satu silsilah. Data antar-dokumen tidak pernah tercampur: orang tua, pasangan, riwayat,
+dan impor selalu berada di dalam dokumen yang sama. Tombol **📁 nama dokumen** di bar atas dipakai untuk berpindah
+dokumen, membuat dokumen baru (kosong atau berisi contoh keluarga), dan mengelolanya.
+
+| Peran | Dapat melakukan |
+|---|---|
+| **Pemilik** (pembuat dokumen) | semua: mengubah data, mengganti nama, membagikan, mengganti seluruh isi lewat impor, menghapus dokumen |
+| **Editor** | melihat, menambah & mengubah data, mengimpor (mode tambah), mengekspor |
+| **Pembaca** | melihat dan mengekspor saja |
+
+- **Berbagi:** pemilik membagikan dokumen ke akun lain lewat nama penggunanya. Pengunjung yang belum masuk tidak dapat
+  membuka dokumen apa pun.
+- **Ekspor per dokumen:** JSON (dapat diimpor kembali ke dokumen mana pun), GEDCOM, dan CSV, dari jendela dokumen atau
+  menu 🕘 Riwayat. Nama berkas mengikuti nama dokumen.
+- **Menghapus dokumen** meminta Anda mengetik nama dokumen dan kata sandi, lalu membuat cadangan seluruh database lebih
+  dulu. Dokumen yang terhapus dapat dipulihkan dengan mengimpor cadangan itu (pilih dokumennya) ke dokumen baru.
+- **Pengelola akun** (akun pertama, dan akun lain yang ditandai) dapat menambah, mengatur ulang sandi, dan menghapus
+  akun, serta melihat cadangan seluruh database. Dokumen milik akun yang dihapus berpindah ke pengelola yang menghapusnya,
+  jadi tidak pernah ikut terhapus. Karena pengelola dapat mengatur ulang sandi akun lain, berikan peran ini hanya
+  kepada orang yang dipercaya.
+
+### Memperbarui aplikasi yang sudah berisi data
+
+Pembaruan ke fitur dokumen (skema v6) **tidak menghapus atau mengubah data apa pun**:
+1. Sebelum struktur database diubah, cadangan JSON otomatis dibuat di folder `backups/`. Bila cadangan gagal dibuat,
+   pembaruan **dibatalkan** dan data dibiarkan apa adanya (pesan galat menjelaskan penyebabnya).
+2. Semua data lama (orang, pernikahan, riwayat) dipindahkan utuh ke dokumen **"Keluarga Saya"** milik akun pertama.
+   Akun lain yang sudah ada tetap dapat mengubahnya (dibagikan sebagai editor), dan semua akun lama menjadi pengelola akun,
+   sehingga tidak ada yang kehilangan akses.
+3. Riwayat lama tetap dapat diurungkan, kata sandi tetap sama, foto tetap tampil.
+
+Disarankan tetap mengunduh ekspor JSON (atau ekspor phpMyAdmin) sebelum memperbarui, lalu menjalankan
+`php tools/selftest.php` di komputer yang sama (memakai database sementara, tidak menyentuh data Anda).
 
 ## Tanggal dan tempat
 
@@ -77,8 +113,8 @@ Tanggal lahir dan wafat boleh **sebagian**: tahun saja, bulan + tahun, atau leng
 tanda **perkiraan** (ditampilkan "± 1920" — untuk leluhur yang tanggalnya tidak pasti). Tahun tetap menjadi patokan untuk
 usia, generasi, dan urutan. Tanggal yang tidak ada di kalender (mis. 30 Februari) ditolak.
 
-Privasi: bila `HIDE_PRIVATE_FOR_VISITORS` aktif, pengunjung yang belum masuk hanya melihat **tahun** lahir orang yang
-masih hidup — tanggal dan bulannya disembunyikan, karena tanggal lahir lengkap sering dipakai untuk verifikasi identitas.
+Privasi: silsilah hanya dapat dibuka setelah masuk. Sebagai lapisan tambahan, data yang dikirim kepada yang belum masuk
+tidak pernah memuat tanggal & bulan lahir orang yang masih hidup, alamat, maupun catatan.
 
 ## Pindah dari/ke aplikasi silsilah lain (GEDCOM)
 
@@ -98,15 +134,15 @@ Yang perlu diketahui:
 - Orang tanpa jenis kelamin di berkas asal diisi otomatis (dari perannya sebagai suami/istri) dan diberi catatan untuk diperiksa.
 - Berkas berpengodean UTF-8, UTF-16, dan ANSI (Windows-1252) dibaca otomatis. ANSEL hanya didukung tanpa huruf khusus.
 
-## Akun admin
+## Akun
 
-Klik nama pengguna Anda di bar atas untuk membuka jendela **Akun**:
+Klik 👤 nama pengguna di bar atas untuk membuka jendela **Akun**:
 - **Ganti kata sandi** (perlu kata sandi lama). Perangkat lain yang memakai akun itu otomatis keluar.
 - **Keluarkan perangkat lain**, mis. bila lupa keluar di komputer bersama.
-- **Tambah akun admin**, **atur ulang sandi**, atau **hapus** akun lain. Ketiganya meminta kata sandi Anda sendiri
-  sebagai konfirmasi, dan dicatat di Riwayat (tanpa kata sandinya). Akun terakhir tidak dapat dihapus.
+- Khusus **pengelola akun**: **tambah akun**, **atur ulang sandi**, atau **hapus** akun lain. Ketiganya meminta kata sandi
+  Anda sendiri sebagai konfirmasi, dan dicatat di riwayat (tanpa kata sandinya). Akun terakhir tidak dapat dihapus.
 
-Semua akun memiliki hak yang sama (admin). Kata sandi minimal 8 karakter dan tidak boleh mudah ditebak.
+Kata sandi minimal 8 karakter dan tidak boleh mudah ditebak. Hak atas data diatur per dokumen (lihat bagian Dokumen).
 
 ## Keamanan
 
@@ -140,7 +176,8 @@ Semua akun memiliki hak yang sama (admin). Kata sandi minimal 8 karakter dan tid
 - **Mengganti server / pindah komputer** → unduh cadangan JSON dari Beranda; salin juga folder `uploads/`.
 
 ## Batasan saat ini
-- Boleh ada beberapa akun, tetapi semuanya berperan admin. Belum ada peran dengan hak berbeda (mis. kontributor yang perubahannya perlu disetujui).
+- Belum ada peran kontributor yang perubahannya perlu disetujui pemilik dokumen (editor langsung mengubah).
+- Orang tidak dapat ditautkan antar-dokumen; untuk menggabungkan dua silsilah, ekspor salah satunya lalu impor ke dokumen lain.
 - Hubungan kekerabatan mencakup sedarah, pasangan, dan ipar/mertua/menantu; relasi berlapis (mis. ipar dari ipar) dinyatakan "belum ditemukan".
 
 

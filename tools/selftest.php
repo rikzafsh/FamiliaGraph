@@ -27,7 +27,7 @@ require_once __DIR__ . '/../includes/schema.php';
 require_once __DIR__ . '/../includes/seed.php';
 require_once __DIR__ . '/../includes/importer.php';
 require_once __DIR__ . '/../includes/gedcom.php';
-foreach (['auth', 'graph', 'orang', 'pernikahan', 'export', 'seed', 'import', 'riwayat', 'backup', 'pengguna'] as $apiFile) {
+foreach (['auth', 'graph', 'orang', 'pernikahan', 'export', 'seed', 'import', 'riwayat', 'backup', 'pengguna', 'dokumen'] as $apiFile) {
     require_once __DIR__ . '/../api/' . $apiFile . '.php';
 }
 
@@ -72,6 +72,7 @@ function call(string $fn, string $action, array $post = [], array $opts = []): a
         $_SERVER['HTTP_X_CSRF_TOKEN'] = csrfToken();
     }
     auditResetBatch();
+    docForget(); // setiap panggilan = request baru: dokumen aktif ditentukan ulang
     ob_start();
     try {
         $fn();
@@ -141,7 +142,7 @@ try {
     ok('kolom baru belum ada sebelum migrasi', !dbHasColumn($old, 'orang', 'hubungan_ayah') && !dbHasTable($old, 'riwayat'));
 
     $applied = migrateSchema($old, true);
-    ok('migrasi menerapkan 1 langkah', count($applied) === 1, $applied);
+    ok('migrasi menerapkan ' . (FG_SCHEMA_VERSION - 1) . ' langkah (v1 -> v' . FG_SCHEMA_VERSION . ')', count($applied) === FG_SCHEMA_VERSION - 1, $applied);
     ok('versi skema naik ke ' . FG_SCHEMA_VERSION, currentSchemaVersion($old) === FG_SCHEMA_VERSION);
     ok('kolom & tabel baru ada', dbHasColumn($old, 'orang', 'hubungan_ayah') && dbHasColumn($old, 'orang', 'hubungan_ibu')
         && dbHasColumn($old, 'pernikahan', 'status') && dbHasColumn($old, 'pernikahan', 'tahun_cerai')
@@ -183,7 +184,9 @@ try {
 
     /* ============ Siapkan akun admin untuk uji API ============ */
     $pdo = db(); // koneksi aplikasi (ensureSchema: sudah versi terbaru)
-    $pdo->prepare('INSERT INTO pengguna (username, password_hash) VALUES (?, ?)')->execute(['penguji', password_hash('sandi-uji-123', PASSWORD_DEFAULT)]);
+    $pdo->prepare('INSERT INTO pengguna (username, password_hash, pengelola) VALUES (?, ?, 1)')->execute(['penguji', password_hash('sandi-uji-123', PASSWORD_DEFAULT)]);
+    $idPenguji = (int) $pdo->lastInsertId();
+    $docUji    = docCreate($pdo, 'Dokumen Uji', null, $idPenguji); // seperti install.php: akun pertama mendapat dokumen pertama
 
     /* ============ B. Autentikasi & hak akses ============ */
     section('B. Autentikasi, CSRF, dan hak akses');
@@ -321,7 +324,8 @@ try {
     $r = call('importDispatch', 'x', ['payload' => json_encode($exp), 'mode' => 'tambah', 'skip_duplicates' => '1']);
     ok('impor ulang berkas yang sama (lewati duplikat): tidak ada yang bertambah', $r['status'] === 200
         && (int) one($pdo, 'SELECT COUNT(*) FROM orang') === $countO && (int) one($pdo, 'SELECT COUNT(*) FROM pernikahan') === $countN, msg($r));
-    ok('semua orang dilaporkan dilewati', ($r['json']['stats']['orang_dilewati'] ?? -1) === $countO, $r['json']['stats'] ?? []);
+    $countODok = (int) one($pdo, 'SELECT COUNT(*) FROM orang WHERE id_dokumen = ?', [$docUji]);
+    ok('semua orang di dokumen ini dilaporkan dilewati', ($r['json']['stats']['orang_dilewati'] ?? -1) === $countODok, $r['json']['stats'] ?? []);
 
     // berkas dengan orang baru, tautan rusak, dan lingkaran keluarga
     $payload = [
@@ -360,11 +364,14 @@ try {
     $r = call('importDispatch', 'x', ['payload' => json_encode($exp), 'mode' => 'ganti']);
     ok('mode ganti tanpa konfirmasi GANTI ditolak', $r['status'] === 422 && (int) one($pdo, 'SELECT COUNT(*) FROM orang') === $countO);
 
-    $before = (int) one($pdo, 'SELECT COUNT(*) FROM orang');
+    $before   = (int) one($pdo, 'SELECT COUNT(*) FROM orang');
+    $lainDok  = (int) one($pdo, 'SELECT COUNT(*) FROM orang WHERE id_dokumen <> ?', [$docUji]);
     $small = ['orang' => [['id' => 7, 'nama_lengkap' => 'Satu-satunya', 'jenis_kelamin' => 'P', 'tahun_lahir' => 1980]], 'pernikahan' => []];
     $r = call('importDispatch', 'x', ['payload' => json_encode($small), 'mode' => 'ganti', 'confirm' => 'GANTI']);
     ok('mode ganti dengan konfirmasi berhasil', $r['status'] === 200, msg($r));
-    ok('seluruh data diganti isi berkas (id asli dipertahankan)', (int) one($pdo, 'SELECT COUNT(*) FROM orang') === 1 && one($pdo, 'SELECT nama_lengkap FROM orang WHERE id = 7') === 'Satu-satunya');
+    ok('seluruh isi dokumen ini diganti isi berkas', (int) one($pdo, 'SELECT COUNT(*) FROM orang WHERE id_dokumen = ?', [$docUji]) === 1
+        && one($pdo, 'SELECT nama_lengkap FROM orang WHERE id_dokumen = ?', [$docUji]) === 'Satu-satunya');
+    ok('mode ganti tidak menyentuh dokumen lain', $lainDok > 0 && (int) one($pdo, 'SELECT COUNT(*) FROM orang WHERE id_dokumen <> ?', [$docUji]) === $lainDok);
     $bkName = $r['json']['stats']['cadangan'] ?? '';
     ok('cadangan pra-impor dibuat sebelum mengganti', $bkName !== '' && is_file(BACKUP_DIR . $bkName));
     $bk = json_decode((string) @file_get_contents(BACKUP_DIR . $bkName), true);
@@ -384,7 +391,10 @@ try {
 
     // pulihkan dari cadangan pra-impor lewat impor mode ganti
     $r = call('importDispatch', 'x', ['payload' => (string) file_get_contents(BACKUP_DIR . $bkName), 'mode' => 'ganti', 'confirm' => 'GANTI']);
-    ok('data dapat dipulihkan penuh dari cadangan pra-impor', $r['status'] === 200 && (int) one($pdo, 'SELECT COUNT(*) FROM orang') === $before, msg($r));
+    ok('cadangan berisi beberapa dokumen: diminta memilih satu dokumen (422)', $r['status'] === 422 && strpos(msg($r), 'Pilih satu dokumen') !== false, msg($r));
+    $r = call('importDispatch', 'x', ['payload' => (string) file_get_contents(BACKUP_DIR . $bkName), 'mode' => 'ganti', 'confirm' => 'GANTI',
+        'sumber_dok' => (string) $docUji]);
+    ok('data dapat dipulihkan penuh dari cadangan pra-impor (memilih dokumennya)', $r['status'] === 200 && (int) one($pdo, 'SELECT COUNT(*) FROM orang') === $before, msg($r));
 
     /* ============ G. Cadangan, graf, privasi, seed ============ */
     section('G. Cadangan di server, graf, privasi, dan contoh data');
@@ -402,13 +412,9 @@ try {
     $savedSession = $_SESSION;
     $_SESSION = [];
     $r = call('graphDispatch', 'x');
-    $alamat = null;
-    foreach (($r['json']['orang'] ?? []) as $o) {
-        if ((int) $o['id'] === $ayah) {
-            $alamat = $o['alamat'];
-        }
-    }
-    ok('pengunjung tanpa login tidak melihat alamat (privasi)', $r['status'] === 200 && $alamat === null, $alamat);
+    ok('pengunjung tanpa login tidak dapat membuka silsilah sama sekali (401)', $r['status'] === 401, $r['status']);
+    $r = call('exportDispatch', 'x', [], ['get' => ['format' => 'json']]);
+    ok('pengunjung tanpa login tidak dapat mengekspor (401)', $r['status'] === 401, $r['status']);
     $r = call('riwayatDispatch', 'list');
     ok('pengunjung tanpa login tidak dapat membuka riwayat (401)', $r['status'] === 401);
     $_SESSION = $savedSession;
@@ -549,9 +555,10 @@ try {
     $simpan = $_SESSION;
     $_SESSION = [];
     $r = call('orangDispatch', 'get', [], ['get' => ['id' => $idTgl]]);
-    ok('pengunjung melihat tahun lahir orang yang masih hidup, tetapi tidak tanggal & bulannya',
-        $r['status'] === 200 && $r['json']['data']['tahun_lahir'] === 1990 && $r['json']['data']['bulan_lahir'] === null
-        && $r['json']['data']['hari_lahir'] === null, $r['json']['data'] ?? msg($r));
+    ok('pengunjung tanpa login tidak dapat membuka data anggota (401)', $r['status'] === 401, $r['status']);
+    // Penyembunyian tanggal lahir lengkap tetap berlaku di tingkat fungsi (cadangan bila akses publik dibuka kembali)
+    $p = applyPrivacy(['masih_hidup' => true, 'tahun_lahir' => 1990, 'bulan_lahir' => 2, 'hari_lahir' => 28, 'alamat' => 'x', 'catatan' => 'y']);
+    ok('applyPrivacy: tanggal & bulan lahir orang hidup disembunyikan bagi yang belum masuk', $p['tahun_lahir'] === 1990 && $p['bulan_lahir'] === null && $p['alamat'] === null);
     $_SESSION = $simpan;
     $r = call('exportDispatch', 'x', [], ['get' => ['format' => 'csv']]);
     ok('CSV memuat tanggal & tempat lahir', (bool) preg_match('/"?sekitar 1990-02-28"?,"?Bandung"?/', (string) $r['raw'])); // fputcsv memberi tanda kutip pada teks berspasi
@@ -569,6 +576,152 @@ try {
     $r = call('riwayatDispatch', 'undo', ['id' => $ridLama]);
     ok('riwayat dari sebelum pembaruan skema tetap dapat diurungkan', $r['status'] === 200
         && one($pdo, 'SELECT nama_lengkap FROM orang WHERE id = ?', [$idTgl]) === 'Uji Tanggal Lama', msg($r));
+
+    /* ============ Dokumen: isolasi & hak akses ============ */
+    section('Dokumen: pemisahan data, berbagi, hak akses, dan penghapusan');
+    $docA = $docUji;
+    $r = call('dokumenDispatch', 'list');
+    ok('daftar dokumen memuat dokumen uji sebagai pemilik', $r['status'] === 200
+        && in_array($docA, array_column($r['json']['items'], 'id'), true), msg($r));
+    $r = call('dokumenDispatch', 'buat', ['nama' => '  Keluarga   Besar Sitompul ', 'deskripsi' => 'Dari pihak ibu']);
+    $docB = (int) ($r['json']['dokumen']['id'] ?? 0);
+    ok('dokumen baru dibuat (nama dirapikan) dan menjadi dokumen aktif', $r['status'] === 200 && $docB > 0
+        && $r['json']['dokumen']['nama'] === 'Keluarga Besar Sitompul' && (int) $_SESSION['dok'] === $docB, msg($r));
+    $r = call('graphDispatch', 'x');
+    ok('dokumen baru kosong (data dokumen lain tidak ikut)', $r['status'] === 200 && $r['json']['orang'] === [] && $r['json']['dokumen']['id'] === $docB, msg($r));
+    $r = call('dokumenDispatch', 'buat', ['nama' => '   ']);
+    ok('dokumen tanpa nama ditolak (422)', $r['status'] === 422, $r['status']);
+
+    $b1 = newOrang(['nama_lengkap' => 'Ompu Sitompul', 'jenis_kelamin' => 'L', 'tahun_lahir' => '1900']);
+    $b2 = newOrang(['nama_lengkap' => 'Boru Sitompul', 'jenis_kelamin' => 'P', 'tahun_lahir' => '1930', 'id_ayah' => (string) $b1]);
+    ok('orang tersimpan di dokumen B', $b1 > 0 && $b2 > 0 && (int) one($pdo, 'SELECT id_dokumen FROM orang WHERE id = ?', [$b2]) === $docB);
+
+    // Pindah ke dokumen A lewat parameter dok
+    $a1 = (int) one($pdo, 'SELECT MIN(id) FROM orang WHERE id_dokumen = ?', [$docA]);
+    $r  = call('graphDispatch', 'x', [], ['get' => ['dok' => (string) $docA]]);
+    $namaA = array_column($r['json']['orang'] ?? [], 'nama_lengkap');
+    ok('dokumen A hanya berisi datanya sendiri', $r['status'] === 200 && !in_array('Ompu Sitompul', $namaA, true) && $namaA !== []);
+    $r = call('orangDispatch', 'save', ['nama_lengkap' => 'Penyusup', 'jenis_kelamin' => 'L', 'id_ayah' => (string) $b1], ['get' => ['dok' => (string) $docA]]);
+    ok('tidak dapat memakai orang dari dokumen lain sebagai orang tua', $r['status'] === 422 && (int) one($pdo, "SELECT COUNT(*) FROM orang WHERE nama_lengkap = 'Penyusup'") === 0, msg($r));
+    $r = call('orangDispatch', 'save', ['id' => (string) $b1, 'nama_lengkap' => 'Diubah dari A', 'jenis_kelamin' => 'L'], ['get' => ['dok' => (string) $docA]]);
+    ok('tidak dapat mengubah orang dokumen lain dengan menebak id (404)', $r['status'] === 404 && one($pdo, 'SELECT nama_lengkap FROM orang WHERE id = ?', [$b1]) === 'Ompu Sitompul', $r['status']);
+    $r = call('orangDispatch', 'delete', ['id' => (string) $b1], ['get' => ['dok' => (string) $docA]]);
+    ok('tidak dapat menghapus orang dokumen lain (404)', $r['status'] === 404 && (int) one($pdo, 'SELECT COUNT(*) FROM orang WHERE id = ?', [$b1]) === 1, $r['status']);
+    $r = call('orangDispatch', 'get', [], ['get' => ['dok' => (string) $docA, 'id' => (string) $b1]]);
+    ok('tidak dapat membaca orang dokumen lain (404)', $r['status'] === 404, $r['status']);
+    $r = call('orangDispatch', 'set_parent', ['id' => (string) $a1, 'role' => 'ayah', 'parent_id' => (string) $b1], ['get' => ['dok' => (string) $docA]]);
+    ok('set_parent lintas dokumen ditolak', $r['status'] !== 200 && one($pdo, 'SELECT id_ayah FROM orang WHERE id = ?', [$a1]) !== $b1, $r['status']);
+    $r = call('pernikahanDispatch', 'save', ['id_suami' => (string) $a1, 'id_istri' => (string) $b2], ['get' => ['dok' => (string) $docA]]);
+    ok('pernikahan lintas dokumen ditolak (404)', $r['status'] === 404, $r['status']);
+    $ridB = (int) one($pdo, "SELECT MAX(id) FROM riwayat WHERE id_dokumen = ? AND aksi = 'tambah'", [$docB]);
+    $r = call('riwayatDispatch', 'undo', ['id' => (string) $ridB], ['get' => ['dok' => (string) $docA]]);
+    ok('tidak dapat mengurungkan riwayat dokumen lain', $r['status'] === 404 && (int) one($pdo, 'SELECT COUNT(*) FROM orang WHERE id = ?', [$b2]) === 1, $r['status']);
+    $r = call('riwayatDispatch', 'list', [], ['get' => ['dok' => (string) $docA, 'limit' => '200']]);
+    ok('riwayat dokumen A tidak memuat perubahan dokumen B', $r['status'] === 200 && !in_array($ridB, array_column($r['json']['items'], 'id'), true));
+    $r = call('graphDispatch', 'x', [], ['get' => ['dok' => '999999']]);
+    ok('dokumen yang tidak ada ditolak (404)', $r['status'] === 404 && ($r['json']['code'] ?? '') === 'dokumen', $r['status']);
+
+    // Ekspor per dokumen
+    $r = call('exportDispatch', 'x', [], ['get' => ['dok' => (string) $docB, 'format' => 'json']]);
+    $expB = json_decode((string) $r['raw'], true);
+    ok('ekspor dokumen B hanya berisi 2 orangnya', is_array($expB) && count($expB['orang']) === 2 && $expB['dokumen'][0]['nama'] === 'Keluarga Besar Sitompul');
+    $r = call('exportDispatch', 'x', [], ['get' => ['dok' => (string) $docB, 'format' => 'gedcom']]);
+    ok('ekspor GEDCOM dokumen B hanya berisi 2 INDI', substr_count((string) $r['raw'], " INDI\r\n") === 2);
+    ok('nama berkas unduhan dari nama dokumen', docSlug('Keluarga Besar Sitompul') === 'keluarga-besar-sitompul' && docSlug('Ñame / Ümlaut!') !== '');
+    // Impor ekspor dokumen B ke dokumen baru = salinan utuh
+    $r = call('dokumenDispatch', 'buat', ['nama' => 'Salinan Sitompul']);
+    $docC = (int) ($r['json']['dokumen']['id'] ?? 0);
+    $r = call('importDispatch', 'x', ['payload' => json_encode($expB), 'mode' => 'tambah'], ['get' => ['dok' => (string) $docC]]);
+    ok('ekspor satu dokumen dapat diimpor ke dokumen baru', $r['status'] === 200 && (int) one($pdo, 'SELECT COUNT(*) FROM orang WHERE id_dokumen = ?', [$docC]) === 2
+        && (int) one($pdo, 'SELECT COUNT(*) FROM orang WHERE id_dokumen = ?', [$docB]) === 2, msg($r));
+    $r = call('seedDispatch', 'x', ['_' => '1'], ['get' => ['dok' => (string) $docC]]);
+    ok('contoh keluarga ditolak bila dokumen tidak kosong (409)', $r['status'] === 409, $r['status']);
+
+    // Akun kedua (bukan pengelola) dan berbagi dokumen
+    $sesiPemilik = $_SESSION;
+    $r = call('penggunaDispatch', 'tambah', ['username' => 'sepupu', 'password' => 'Sandi-Sepupu-1', 'confirm' => 'Sandi-Sepupu-1', 'sandi_saya' => 'Sandi-Uji-456']);
+    ok('pengelola menambah akun biasa', $r['status'] === 200, msg($r));
+    $idSepupu = (int) ($r['json']['id'] ?? 0);
+    $_SESSION = [];
+    call('authDispatch', 'login', ['username' => 'sepupu', 'password' => 'Sandi-Sepupu-1']);
+    $sesiSepupu = $_SESSION;
+    $r = call('graphDispatch', 'x');
+    ok('akun tanpa dokumen diminta membuat dokumen (409 no_dokumen)', $r['status'] === 409 && ($r['json']['code'] ?? '') === 'no_dokumen', $r['status']);
+    $r = call('graphDispatch', 'x', [], ['get' => ['dok' => (string) $docB]]);
+    ok('akun lain tidak dapat membuka dokumen yang tidak dibagikan (404)', $r['status'] === 404, $r['status']);
+    $r = call('penggunaDispatch', 'tambah', ['username' => 'lagi', 'password' => 'Sandi-Lagi-11', 'confirm' => 'Sandi-Lagi-11', 'sandi_saya' => 'Sandi-Sepupu-1']);
+    ok('akun biasa tidak dapat menambah akun (403)', $r['status'] === 403, $r['status']);
+    $r = call('backupDispatch', 'list');
+    ok('akun biasa tidak dapat melihat cadangan seluruh database (403)', $r['status'] === 403, $r['status']);
+
+    $_SESSION = $sesiPemilik;
+    $r = call('dokumenDispatch', 'bagikan', ['dok' => (string) $docB, 'username' => 'sepupu', 'peran' => 'pembaca']);
+    ok('pemilik membagikan dokumen sebagai pembaca', $r['status'] === 200, msg($r));
+    $r = call('dokumenDispatch', 'bagikan', ['dok' => (string) $docB, 'username' => 'tidak-ada']);
+    ok('berbagi ke akun yang tidak ada ditolak (404)', $r['status'] === 404, $r['status']);
+
+    $_SESSION = $sesiSepupu;
+    $r = call('graphDispatch', 'x', [], ['get' => ['dok' => (string) $docB]]);
+    ok('pembaca dapat membuka dokumen', $r['status'] === 200 && count($r['json']['orang']) === 2 && $r['json']['dokumen']['peran'] === 'pembaca', msg($r));
+    $r = call('orangDispatch', 'save', ['nama_lengkap' => 'Oleh Pembaca', 'jenis_kelamin' => 'L'], ['get' => ['dok' => (string) $docB]]);
+    ok('pembaca tidak dapat mengubah data (403)', $r['status'] === 403 && (int) one($pdo, "SELECT COUNT(*) FROM orang WHERE nama_lengkap = 'Oleh Pembaca'") === 0, $r['status']);
+    $r = call('exportDispatch', 'x', [], ['get' => ['dok' => (string) $docB, 'format' => 'csv']]);
+    ok('pembaca dapat mengekspor', $r['status'] === 200 && strpos((string) $r['raw'], 'Ompu Sitompul') !== false);
+
+    $_SESSION = $sesiPemilik;
+    call('dokumenDispatch', 'bagikan', ['dok' => (string) $docB, 'username' => 'sepupu', 'peran' => 'editor']);
+    $_SESSION = $sesiSepupu;
+    $r = call('orangDispatch', 'save', ['nama_lengkap' => 'Oleh Editor', 'jenis_kelamin' => 'L'], ['get' => ['dok' => (string) $docB]]);
+    ok('editor dapat mengubah data', $r['status'] === 200, msg($r));
+    $r = call('dokumenDispatch', 'ubah', ['dok' => (string) $docB, 'nama' => 'Diambil alih']);
+    ok('editor tidak dapat mengganti nama dokumen (403)', $r['status'] === 403, $r['status']);
+    $r = call('dokumenDispatch', 'bagikan', ['dok' => (string) $docB, 'username' => 'kedua']);
+    ok('editor tidak dapat membagikan dokumen (403)', $r['status'] === 403, $r['status']);
+    $r = call('importDispatch', 'x', ['payload' => json_encode($expB), 'mode' => 'ganti', 'confirm' => 'GANTI'], ['get' => ['dok' => (string) $docB]]);
+    ok('editor tidak dapat mengganti seluruh isi dokumen (403)', $r['status'] === 403, $r['status']);
+    $r = call('dokumenDispatch', 'hapus', ['dok' => (string) $docB, 'konfirmasi' => 'Keluarga Besar Sitompul', 'sandi_saya' => 'Sandi-Sepupu-1']);
+    ok('editor tidak dapat menghapus dokumen (403)', $r['status'] === 403 && (int) one($pdo, 'SELECT COUNT(*) FROM dokumen WHERE id = ?', [$docB]) === 1, $r['status']);
+    $r = call('dokumenDispatch', 'buat', ['nama' => 'Milik Sepupu']);
+    $docS = (int) ($r['json']['dokumen']['id'] ?? 0);
+    ok('akun biasa dapat membuat dokumen sendiri', $r['status'] === 200 && $docS > 0, msg($r));
+
+    $_SESSION = $sesiPemilik;
+    $r = call('graphDispatch', 'x', [], ['get' => ['dok' => (string) $docS]]);
+    ok('pemilik dokumen lain pun tidak dapat membuka dokumen sepupu (404)', $r['status'] === 404, $r['status']);
+    $r = call('dokumenDispatch', 'akses', [], ['get' => ['dok' => (string) $docB]]);
+    ok('pemilik melihat daftar akses', $r['status'] === 200 && ($r['json']['items'][0]['username'] ?? '') === 'sepupu' && $r['json']['items'][0]['peran'] === 'editor', msg($r));
+    $r = call('dokumenDispatch', 'cabut', ['dok' => (string) $docB, 'id_pengguna' => (string) $idSepupu]);
+    ok('pemilik mencabut akses', $r['status'] === 200, msg($r));
+    $_SESSION = $sesiSepupu;
+    $r = call('graphDispatch', 'x', [], ['get' => ['dok' => (string) $docB]]);
+    ok('setelah dicabut, dokumen tidak dapat dibuka lagi (404)', $r['status'] === 404, $r['status']);
+
+    // Menghapus akun yang memiliki dokumen: dokumennya pindah ke pengelola, tidak ikut terhapus
+    $_SESSION = $sesiPemilik;
+    $r = call('penggunaDispatch', 'hapus', ['id' => (string) $idSepupu, 'sandi_saya' => 'Sandi-Uji-456']);
+    ok('menghapus akun pemilik dokumen: dokumennya pindah ke pengelola', $r['status'] === 200 && ($r['json']['dokumen_dipindahkan'] ?? 0) === 1
+        && (int) one($pdo, 'SELECT id_pemilik FROM dokumen WHERE id = ?', [$docS]) === $idPenguji, msg($r));
+
+    // Menghapus dokumen
+    $orangB = (int) one($pdo, 'SELECT COUNT(*) FROM orang WHERE id_dokumen = ?', [$docB]);
+    $orangLain = (int) one($pdo, 'SELECT COUNT(*) FROM orang WHERE id_dokumen <> ?', [$docB]);
+    $r = call('dokumenDispatch', 'hapus', ['dok' => (string) $docB, 'konfirmasi' => 'keluarga besar', 'sandi_saya' => 'Sandi-Uji-456']);
+    ok('hapus dokumen dengan konfirmasi nama yang salah ditolak', $r['status'] === 422 && (int) one($pdo, 'SELECT COUNT(*) FROM dokumen WHERE id = ?', [$docB]) === 1, $r['status']);
+    $r = call('dokumenDispatch', 'hapus', ['dok' => (string) $docB, 'konfirmasi' => 'Keluarga Besar Sitompul', 'sandi_saya' => 'salah']);
+    ok('hapus dokumen dengan kata sandi salah ditolak', $r['status'] === 403 && (int) one($pdo, 'SELECT COUNT(*) FROM dokumen WHERE id = ?', [$docB]) === 1, $r['status']);
+    $r = call('dokumenDispatch', 'hapus', ['dok' => (string) $docB, 'konfirmasi' => 'Keluarga Besar Sitompul', 'sandi_saya' => 'Sandi-Uji-456']);
+    $bkHapus = (string) ($r['json']['cadangan'] ?? '');
+    $isiBk   = json_decode((string) @file_get_contents(BACKUP_DIR . $bkHapus), true);
+    $orangBk = is_array($isiBk) ? count(array_filter($isiBk['orang'], function ($o) use ($docB) { return (int) $o['id_dokumen'] === $docB; })) : -1;
+    ok('dokumen terhapus beserta isinya', $r['status'] === 200 && (int) one($pdo, 'SELECT COUNT(*) FROM dokumen WHERE id = ?', [$docB]) === 0
+        && (int) one($pdo, 'SELECT COUNT(*) FROM orang WHERE id_dokumen = ?', [$docB]) === 0
+        && (int) one($pdo, 'SELECT COUNT(*) FROM riwayat WHERE id_dokumen = ?', [$docB]) === 0, msg($r));
+    ok('dokumen lain tidak tersentuh', (int) one($pdo, 'SELECT COUNT(*) FROM orang') === $orangLain);
+    ok('cadangan dibuat sebelum menghapus dan memuat isi dokumen itu', $bkHapus !== '' && $orangBk === $orangB, $orangBk . ' vs ' . $orangB);
+    $r = call('importDispatch', 'x', ['payload' => (string) @file_get_contents(BACKUP_DIR . $bkHapus), 'mode' => 'tambah', 'sumber_dok' => (string) $docB],
+        ['get' => ['dok' => (string) $docC]]);
+    ok('dokumen yang terhapus dapat dipulihkan dari cadangannya ke dokumen lain', $r['status'] === 200 && ($r['json']['stats']['orang_baru'] ?? 0) >= 1, msg($r));
+    ok('penghapusan dokumen tercatat di riwayat akun', (int) one($pdo, "SELECT COUNT(*) FROM riwayat WHERE aksi = 'akun' AND ringkasan LIKE 'Menghapus dokumen%'") === 1);
 } catch (Throwable $e) {
     $GLOBALS['fail']++;
     echo "\n[GAGAL TAK TERDUGA] " . get_class($e) . ': ' . $e->getMessage() . ' @ ' . basename($e->getFile()) . ':' . $e->getLine() . "\n";

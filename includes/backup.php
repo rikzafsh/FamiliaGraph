@@ -15,9 +15,20 @@ if (!defined('BACKUP_DIR')) {
 /** Berkas penanda untuk menguji apakah folder cadangan bawaan dapat dibuka dari web (lihat assets/js/app.js). */
 const FG_BACKUP_PROBE = 'akses-uji.txt';
 
-/** Seluruh data (tanpa penyaringan privasi) dalam bentuk array siap di-JSON-kan. */
+/**
+ * Seluruh data SEMUA dokumen (tanpa penyaringan privasi) dalam bentuk array siap di-JSON-kan.
+ * Setiap orang & pernikahan membawa id_dokumen; daftar dokumen ada di bagian "dokumen".
+ * Saat diimpor, satu dokumen dipilih dari berkas ini (includes/importer.php: importPickDocument).
+ */
 function buildBackupData(PDO $pdo): array
 {
+    $dokumen = [];
+    if (dbHasTable($pdo, 'dokumen')) {
+        foreach ($pdo->query('SELECT d.id, d.nama, d.deskripsi, p.username AS pemilik FROM dokumen d
+                LEFT JOIN pengguna p ON p.id = d.id_pemilik ORDER BY d.id ASC') as $row) {
+            $dokumen[] = ['id' => (int) $row['id'], 'nama' => $row['nama'], 'deskripsi' => $row['deskripsi'], 'pemilik' => $row['pemilik']];
+        }
+    }
     $orang = [];
     foreach ($pdo->query('SELECT * FROM orang ORDER BY id ASC') as $row) {
         $orang[] = normalizeOrang($row);
@@ -30,6 +41,8 @@ function buildBackupData(PDO $pdo): array
         'aplikasi'      => APP_NAME,
         'versi_skema'   => defined('FG_SCHEMA_VERSION') ? FG_SCHEMA_VERSION : 1,
         'diekspor_pada' => date('c'),
+        'jenis'         => 'cadangan-seluruh-database',
+        'dokumen'       => $dokumen,
         'orang'         => $orang,
         'pernikahan'    => $pernikahan,
     ];

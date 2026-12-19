@@ -1,37 +1,39 @@
 <?php
 /**
  * seed.php — Mengisi contoh keluarga (4 generasi) agar pengguna baru langsung
- * melihat bagan silsilah yang hidup. Hanya berjalan jika tabel orang masih kosong.
+ * melihat bagan silsilah yang hidup. Hanya berjalan jika DOKUMEN tujuan masih kosong.
  *
  * Skenario yang sengaja dimasukkan: menantu tanpa data orang tua, kedua pasangan
  * sama-sama punya orang tua (dua keluarga besar), dan pernikahan kedua.
  */
-function seedDemoData(PDO $pdo): bool
+function seedDemoData(PDO $pdo, int $docId): bool
 {
-    if ((int) $pdo->query('SELECT COUNT(*) FROM orang')->fetchColumn() > 0) {
+    $st = $pdo->prepare('SELECT COUNT(*) FROM orang WHERE id_dokumen = ?');
+    $st->execute([$docId]);
+    if ((int) $st->fetchColumn() > 0) {
         return false;
     }
 
     $insertOrang = $pdo->prepare(
-        'INSERT INTO orang (nama_lengkap, nama_panggilan, jenis_kelamin, tahun_lahir, tahun_wafat, masih_hidup,
+        'INSERT INTO orang (id_dokumen, nama_lengkap, nama_panggilan, jenis_kelamin, tahun_lahir, tahun_wafat, masih_hidup,
                             gelar_depan, gelar_belakang, id_ayah, id_ibu, anak_ke, catatan)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?)'
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)'
     );
-    $insertNikah = $pdo->prepare('INSERT INTO pernikahan (id_suami, id_istri, tahun_menikah) VALUES (?,?,?)');
+    $insertNikah = $pdo->prepare('INSERT INTO pernikahan (id_dokumen, id_suami, id_istri, tahun_menikah) VALUES (?,?,?,?)');
 
-    $add = function (array $d) use ($pdo, $insertOrang): int {
+    $add = function (array $d) use ($pdo, $insertOrang, $docId): int {
         $d += [
             'panggilan' => null, 'lahir' => null, 'wafat' => null, 'gelar_d' => null, 'gelar_b' => null,
             'ayah' => null, 'ibu' => null, 'anak_ke' => null, 'catatan' => null,
         ];
         $insertOrang->execute([
-            $d['nama'], $d['panggilan'], $d['jk'], $d['lahir'], $d['wafat'], $d['wafat'] === null ? 1 : 0,
+            $docId, $d['nama'], $d['panggilan'], $d['jk'], $d['lahir'], $d['wafat'], $d['wafat'] === null ? 1 : 0,
             $d['gelar_d'], $d['gelar_b'], $d['ayah'], $d['ibu'], $d['anak_ke'], $d['catatan'],
         ]);
         return (int) $pdo->lastInsertId();
     };
-    $nikah = function (int $suami, int $istri, ?int $tahun) use ($insertNikah): void {
-        $insertNikah->execute([$suami, $istri, $tahun]);
+    $nikah = function (int $suami, int $istri, ?int $tahun) use ($insertNikah, $docId): void {
+        $insertNikah->execute([$docId, $suami, $istri, $tahun]);
     };
 
     $pdo->beginTransaction();

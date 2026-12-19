@@ -41,8 +41,9 @@ function statusPayload(): array
         'success'     => true,
         'logged_in'   => $user !== null,
         'username'    => $user['username'] ?? null,
+        'pengelola'   => !empty($user['pengelola']),
         'csrf'        => csrfToken(),
-        'public_read' => (bool) PUBLIC_READ,
+        'public_read' => false, // data keluarga hanya untuk pengguna yang sudah masuk (lihat includes/dokumen.php)
         'app_name'    => APP_NAME,
     ];
 }

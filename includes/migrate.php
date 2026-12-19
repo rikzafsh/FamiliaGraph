@@ -14,10 +14,12 @@
  * Versi 3: tabel login_gagal (pembatasan percobaan login yang tidak bisa dihindari dengan membuang cookie).
  * Versi 4: pengguna.sesi_versi (sesi lama tidak berlaku setelah sandi diganti/akun dihapus) dan pengguna.terakhir_masuk.
  * Versi 5: tanggal lengkap (bulan/hari, boleh sebagian), tempat, dan tanda perkiraan untuk lahir & wafat.
+ * Versi 6: dokumen (beberapa silsilah terpisah). Data yang sudah ada dipindahkan UTUH ke dokumen pertama milik
+ *          akun pertama; akun lain yang sudah ada tetap dapat mengubahnya (dibagikan sebagai editor).
  */
 require_once __DIR__ . '/backup.php';
 
-const FG_SCHEMA_VERSION = 5;
+const FG_SCHEMA_VERSION = 6;
 
 function dbHasTable(PDO $pdo, string $table): bool
 {
@@ -38,6 +40,102 @@ function addColumnIfMissing(PDO $pdo, string $table, string $column, string $def
 {
     if (!dbHasColumn($pdo, $table, $column)) {
         $pdo->exec('ALTER TABLE `' . $table . '` ADD COLUMN `' . $column . '` ' . $definition);
+    }
+}
+
+/** Foreign key bernama $name ada di tabel $table? */
+function dbHasForeignKey(PDO $pdo, string $table, string $name): bool
+{
+    $st = $pdo->prepare("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
+        WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = ? AND CONSTRAINT_NAME = ? AND CONSTRAINT_TYPE = 'FOREIGN KEY'");
+    $st->execute([$table, $name]);
+    return (int) $st->fetchColumn() > 0;
+}
+
+/** Indeks bernama $name ada di tabel $table? */
+function dbHasIndex(PDO $pdo, string $table, string $name): bool
+{
+    $st = $pdo->prepare('SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?');
+    $st->execute([$table, $name]);
+    return (int) $st->fetchColumn() > 0;
+}
+
+/**
+ * Langkah migrasi v6. Setiap bagian aman diulang (mis. bila migrasi sempat terhenti di tengah jalan):
+ * tabel/kolom/indeks hanya dibuat bila belum ada, dan hanya baris yang belum berdokumen yang diisi.
+ */
+function migrateToDocuments(PDO $pdo): void
+{
+    $pdo->exec("CREATE TABLE IF NOT EXISTS dokumen (
+        id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        nama         VARCHAR(120) NOT NULL,
+        deskripsi    VARCHAR(500) NULL,
+        id_pemilik   INT UNSIGNED NULL,
+        created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_dokumen_pemilik (id_pemilik),
+        CONSTRAINT fk_dokumen_pemilik FOREIGN KEY (id_pemilik) REFERENCES pengguna(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS dokumen_akses (
+        id_dokumen   INT UNSIGNED NOT NULL,
+        id_pengguna  INT UNSIGNED NOT NULL,
+        peran        ENUM('editor','pembaca') NOT NULL DEFAULT 'editor',
+        created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id_dokumen, id_pengguna),
+        INDEX idx_akses_pengguna (id_pengguna),
+        CONSTRAINT fk_akses_dokumen  FOREIGN KEY (id_dokumen)  REFERENCES dokumen(id)  ON DELETE CASCADE,
+        CONSTRAINT fk_akses_pengguna FOREIGN KEY (id_pengguna) REFERENCES pengguna(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    // Pengelola akun: boleh menambah/mengatur ulang/menghapus akun lain. Akun yang SUDAH ada tetap berhak
+    // seperti sebelumnya (semuanya pengelola); akun baru bawaannya bukan pengelola.
+    if (!dbHasColumn($pdo, 'pengguna', 'pengelola')) {
+        $pdo->exec('ALTER TABLE pengguna ADD COLUMN pengelola TINYINT(1) NOT NULL DEFAULT 0');
+        $pdo->exec('UPDATE pengguna SET pengelola = 1');
+    }
+
+    foreach (['orang', 'pernikahan', 'riwayat'] as $t) {
+        addColumnIfMissing($pdo, $t, 'id_dokumen', 'INT UNSIGNED NULL');
+    }
+
+    // Dokumen pertama untuk data yang sudah ada (hanya bila ada data atau akun; instalasi baru membuatnya sendiri)
+    $docId    = (int) $pdo->query('SELECT MIN(id) FROM dokumen')->fetchColumn();
+    $adaData  = (int) $pdo->query('SELECT (SELECT COUNT(*) FROM orang) + (SELECT COUNT(*) FROM pernikahan) + (SELECT COUNT(*) FROM pengguna)')->fetchColumn() > 0;
+    $tanpaDok = (int) $pdo->query("SELECT (SELECT COUNT(*) FROM orang WHERE id_dokumen IS NULL)
+        + (SELECT COUNT(*) FROM pernikahan WHERE id_dokumen IS NULL)
+        + (SELECT COUNT(*) FROM riwayat WHERE id_dokumen IS NULL AND aksi <> 'akun')")->fetchColumn() > 0;
+    if ($docId === 0 && $adaData) {
+        $pemilik = $pdo->query('SELECT MIN(id) FROM pengguna')->fetchColumn();
+        $pemilik = $pemilik === null || $pemilik === false ? null : (int) $pemilik;
+        $pdo->prepare('INSERT INTO dokumen (nama, deskripsi, id_pemilik) VALUES (?, ?, ?)')
+            ->execute(['Keluarga Saya', 'Data dari sebelum fitur dokumen ditambahkan.', $pemilik]);
+        $docId = (int) $pdo->lastInsertId();
+        if ($pemilik !== null) {
+            // Akun lain yang sudah ada dulu bisa mengubah semua data: pertahankan dengan berbagi sebagai editor
+            $pdo->prepare("INSERT IGNORE INTO dokumen_akses (id_dokumen, id_pengguna, peran)
+                SELECT ?, id, 'editor' FROM pengguna WHERE id <> ?")->execute([$docId, $pemilik]);
+        }
+    }
+    if ($docId > 0 && $tanpaDok) {
+        // "updated_at = updated_at": waktu terakhir diubah setiap baris dipertahankan (tanpa ini MySQL memperbaruinya)
+        foreach (['orang', 'pernikahan'] as $t) {
+            $set = dbHasColumn($pdo, $t, 'updated_at') ? 'id_dokumen = ?, updated_at = updated_at' : 'id_dokumen = ?';
+            $pdo->prepare("UPDATE `$t` SET $set WHERE id_dokumen IS NULL")->execute([$docId]);
+        }
+        $pdo->prepare("UPDATE riwayat SET id_dokumen = ? WHERE id_dokumen IS NULL AND aksi <> 'akun'")->execute([$docId]);
+    }
+
+    // Kolom wajib diisi + indeks + foreign key (setelah semua baris memiliki dokumen)
+    foreach (['orang', 'pernikahan'] as $t) {
+        $pdo->exec("ALTER TABLE `$t` MODIFY COLUMN id_dokumen INT UNSIGNED NOT NULL");
+    }
+    foreach (['orang', 'pernikahan', 'riwayat'] as $t) {
+        if (!dbHasIndex($pdo, $t, 'idx_' . $t . '_dokumen')) {
+            $pdo->exec("ALTER TABLE `$t` ADD INDEX idx_{$t}_dokumen (id_dokumen)");
+        }
+        if (!dbHasForeignKey($pdo, $t, 'fk_' . $t . '_dokumen')) {
+            $pdo->exec("ALTER TABLE `$t` ADD CONSTRAINT fk_{$t}_dokumen FOREIGN KEY (id_dokumen) REFERENCES dokumen(id) ON DELETE CASCADE");
+        }
     }
 }
 
@@ -136,6 +234,11 @@ function migrationSteps(): array
                 }
             },
         ],
+        [
+            'version' => 6,
+            'name'    => 'Dokumen: beberapa silsilah terpisah (data lama masuk ke dokumen pertama)',
+            'run'     => 'migrateToDocuments',
+        ],
     ];
 }
 
@@ -160,6 +263,12 @@ function migrateSchema(PDO $pdo, bool $backupFirst): array
             try {
                 writeBackupFile($pdo, 'pra-migrasi');
             } catch (Throwable $e) {
+                // Mulai v6 (perubahan struktur besar), pembaruan TIDAK dijalankan tanpa cadangan.
+                if ($from < 6) {
+                    throw new RuntimeException('Pembaruan database dibatalkan agar data Anda aman: cadangan sebelum pembaruan '
+                        . 'tidak dapat dibuat (' . $e->getMessage() . '). Pastikan folder backups dapat ditulis oleh server, '
+                        . 'lalu muat ulang halaman. Data Anda belum diubah.');
+                }
                 error_log('[FamiliaGraph] Cadangan pra-migrasi gagal dibuat: ' . $e->getMessage());
             }
         }
