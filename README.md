@@ -10,7 +10,7 @@ dan cek hubungan kekerabatan (sepupu, paman, ipar, kakek buyut, dst.).
 ## Pasang dalam 3 langkah
 
 1. **Salin** folder ini ke `htdocs` (XAMPP) / `www` (Laragon) / document root server Anda.
-2. **Cek `config.php`** — yang paling sering perlu diubah: `DB_PORT` (bawaan **3306**, seperti XAMPP/Laragon; ubah bila MySQL Anda memakai port lain, mis. 3307), `DB_USER`, `DB_PASS`.
+2. **Cek `config.php`** — yang paling sering perlu diubah: `DB_PORT` (bawaan di sini **3307**; XAMPP/Laragon umumnya **3306**), `DB_USER`, `DB_PASS`.
    Lebih aman: buat `config.local.php` berisi `<?php define('DB_PORT', 3306);` dst. (file ini menimpa nilai bawaan dan tidak ikut ter-update).
 3. **Buka** `http://localhost/familiagraph/` — Anda otomatis diarahkan ke halaman pemasangan yang akan:
    memeriksa sistem → membuat database & tabel → membuat akun admin → (opsional) mengisi contoh keluarga 4 generasi.
@@ -57,7 +57,8 @@ assets/js/graph.js logika silsilah murni (bagan, hubungan, statistik) — diuji
 assets/js/app.js   antarmuka
 assets/css/        style.css (terang/gelap, responsif, cetak)
 sql/schema.sql     skema manual (opsional)
-tests/             tes logika:  node tests/graph.test.js  (dijalankan otomatis oleh GitHub Actions, lihat .github/workflows/ci.yml)
+tests/             tes logika:  node tests/graph.test.js  ·  tes antarmuka di browser: tests/e2e (Playwright)
+                   keduanya dijalankan otomatis oleh GitHub Actions, lihat .github/workflows/ci.yml
 tools/             reset_password.php · migrate.php · selftest.php · strip_exif.php (CLI)
 uploads/           foto anggota (harus dapat ditulis server)
 ```
@@ -107,8 +108,6 @@ Semua akun memiliki hak yang sama (admin). Kata sandi minimal 8 karakter dan tid
 - **"Koneksi database gagal" / halaman pemasangan gagal** → pastikan MySQL menyala, lalu cocokkan `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`. Port 3306 vs 3307 adalah penyebab paling umum.
 - **Foto gagal diunggah** → beri izin tulis pada folder `uploads/`; periksa `upload_max_filesize` di php.ini (≥ 2M).
   Pesan "Foto tidak dapat diproses" berarti berkasnya rusak atau formatnya tidak dikenali: simpan ulang sebagai JPG/PNG.
-- **Setelah memperbarui ke versi ini koneksi database gagal** → port bawaan kini 3306. Jika MySQL Anda memakai 3307,
-  buat `config.local.php` berisi `<?php define('DB_PORT', 3307);`.
 - **Lupa kata sandi** → minta admin lain mengatur ulang lewat jendela Akun, atau dari terminal:
   `php tools/reset_password.php admin KataSandiBaru123` (sesi lama akun itu otomatis keluar).
 - **Mengganti server / pindah komputer** → unduh cadangan JSON dari Beranda; salin juga folder `uploads/`.

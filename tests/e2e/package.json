@@ -1,0 +1,12 @@
+{
+  "name": "familiagraph-e2e",
+  "private": true,
+  "description": "Tes antarmuka FamiliaGraph di browser sungguhan (Playwright). Lihat tests/e2e/README.md.",
+  "scripts": {
+    "test": "playwright test",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0"
+  }
+}

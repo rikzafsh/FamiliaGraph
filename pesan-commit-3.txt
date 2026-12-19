@@ -1,0 +1,14 @@
+Tambah tes antarmuka Playwright; port database bawaan kembali 3307
+
+- tests/e2e: tes browser (Chromium) untuk alur utama secara berurutan:
+  wizard pemasangan, header keamanan, tampilan pengunjung, login salah &
+  benar, bagan silsilah, cek hubungan, tambah anggota, riwayat &
+  urungkan, peringatan folder cadangan terbuka, dan pengelolaan akun
+  (tambah admin, atur ulang sandi yang mengeluarkan sesi di perangkat
+  lain, ganti sandi sendiri, hapus akun). Tes terakhir gagal bila ada
+  galat JavaScript atau pelanggaran Content-Security-Policy.
+- CI: job e2e baru (MySQL 8.0 + server bawaan PHP + Playwright).
+  Laporan dan rekaman tes diunggah sebagai artifact bila gagal.
+- DB_PORT bawaan di config.php kembali ke 3307. Layanan database di CI
+  dipetakan ke port 3307 sehingga nilai bawaan ini ikut teruji.
+- .gitignore: node_modules dan hasil Playwright.

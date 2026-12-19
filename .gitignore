@@ -4,3 +4,6 @@ uploads/*
 !uploads/index.html
 !uploads/.htaccess
 backups/*.json
+tests/e2e/node_modules/
+tests/e2e/playwright-report/
+tests/e2e/test-results/

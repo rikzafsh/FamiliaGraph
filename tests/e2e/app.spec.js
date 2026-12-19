@@ -1,0 +1,239 @@
+// Tes antarmuka FamiliaGraph: alur utama dari pemasangan sampai pengelolaan akun, di browser sungguhan.
+// Tes berjalan BERURUTAN dalam satu sesi browser dan membutuhkan database kosong (lihat tests/e2e/README.md).
+const { test, expect } = require('@playwright/test');
+
+const ADMIN = { user: 'admin', pass: 'Uji-Admin-2026', passBaru: 'Uji-Admin-2027' };
+const KEDUA = { user: 'kedua', pass: 'Uji-Kedua-2026', passBaru: 'Uji-Kedua-2027' };
+
+test.describe.configure({ mode: 'serial' });
+
+/** @type {import('@playwright/test').Page} */
+let page;
+let context;
+const masalah = []; // galat JavaScript & pelanggaran Content-Security-Policy dari semua halaman
+
+function pantau(p, label) {
+    p.on('pageerror', (err) => masalah.push(`[${label}] galat JS: ${err.message}`));
+    p.on('console', (msg) => {
+        if (msg.type() !== 'error') return;
+        // Penolakan yang memang diuji (sandi salah, sesi berakhir, validasi) dicatat Chrome sebagai "Failed to load resource"
+        if (/Failed to load resource: the server responded with a status of (401|403|409|422|429)/.test(msg.text())) return;
+        masalah.push(`[${label}] console: ${msg.text()}`);
+    });
+}
+
+/** Pindah halaman di dalam aplikasi (rute berbasis #hash). */
+async function buka(p, hash) {
+    await p.evaluate((h) => { location.hash = h; }, hash);
+}
+
+async function masuk(p, user, pass) {
+    await p.locator('header .guest-only[data-action="open-login"]').click();
+    await expect(p.locator('#modal-login')).toHaveClass(/open/);
+    await p.fill('#l-user', user);
+    await p.fill('#l-pass', pass);
+    await p.click('#btn-login');
+    await expect(p.locator('#modal-login')).not.toHaveClass(/open/);
+    await expect(p.locator('#user-name')).toHaveText(user);
+}
+
+async function keluar(p) {
+    await p.locator('header [data-action="logout"]').click();
+    await expect(p.locator('header .guest-only[data-action="open-login"]')).toBeVisible();
+}
+
+test.beforeAll(async ({ browser }) => {
+    context = await browser.newContext();
+    page = await context.newPage();
+    pantau(page, 'admin');
+});
+
+test.afterAll(async () => {
+    await context.close();
+});
+
+test('pemasangan: wizard membuat akun admin dan contoh keluarga', async () => {
+    await page.goto('./');
+    await expect(page).toHaveURL(/install\.php$/);
+    await expect(page.locator('ul.checks .no')).toHaveCount(0); // semua pemeriksaan sistem lulus
+
+    await page.fill('#username', ADMIN.user);
+    await page.fill('#password', ADMIN.pass);
+    await page.fill('#confirm', ADMIN.pass);
+    await expect(page.locator('input[name="demo"]')).toBeChecked();
+    await page.getByRole('button', { name: 'Pasang sekarang' }).click();
+    await expect(page.locator('.alert.okk')).toContainText('Pemasangan berhasil');
+    await expect(page.locator('.alert.okk')).toContainText('contoh keluarga telah dimuat');
+
+    // Setelah terpasang, wizard terkunci
+    await page.goto('install.php');
+    await expect(page.getByRole('heading', { name: 'Sudah terpasang' })).toBeVisible();
+});
+
+test('header keamanan terkirim pada halaman dan API', async () => {
+    const res = await page.goto('index.php');
+    const csp = res.headers()['content-security-policy'] || '';
+    expect(csp).toContain("script-src 'self'");
+    expect(res.headers()['x-content-type-options']).toBe('nosniff');
+
+    const api = await page.request.get('api/auth.php?action=status');
+    expect(api.ok()).toBeTruthy();
+    expect(api.headers()['content-security-policy']).toContain("default-src 'none'");
+
+    const lama = await page.request.get('api/tree.php');
+    expect(lama.status()).toBe(404); // endpoint lama yang rusak sudah dihapus
+});
+
+test('pengunjung: beranda tampil, tombol admin tersembunyi', async () => {
+    await page.goto('index.php#/beranda');
+    await expect(page.locator('#home-content')).toContainText('Keluarga Anda dalam 4 generasi');
+    await expect(page.locator('.stat-grid .stat').first()).toContainText('18');
+    await expect(page.locator('#view-anggota [data-action="add-person"]')).toBeHidden();
+});
+
+test('login yang salah ditolak dengan pesan yang jelas', async () => {
+    await page.locator('header .guest-only[data-action="open-login"]').click();
+    await page.fill('#l-user', ADMIN.user);
+    await page.fill('#l-pass', 'bukan-sandinya');
+    await page.click('#btn-login');
+    await expect(page.locator('#form-login-error')).toContainText('salah');
+    await page.locator('#modal-login [data-close]').first().click();
+    await expect(page.locator('#modal-login')).not.toHaveClass(/open/);
+});
+
+test('admin masuk', async () => {
+    await masuk(page, ADMIN.user, ADMIN.pass);
+    await expect(page.locator('header [data-action="logout"]')).toBeVisible();
+});
+
+test('bagan silsilah menampilkan seluruh keluarga', async () => {
+    await buka(page, '#/silsilah');
+    await expect(page.locator('#view-silsilah')).toHaveClass(/active/);
+    await expect(page.locator('#tree-canvas .person-card').first()).toBeVisible();
+    await expect(page.locator('#tree-canvas')).toContainText('Kenzo Pratama'); // generasi ke-4
+    await expect(page.locator('#tree-canvas')).toContainText('Suparman Wijaya'); // generasi ke-1
+    expect(await page.locator('#tree-canvas .person-card').count()).toBeGreaterThanOrEqual(10);
+});
+
+test('cek hubungan: Andi dan Nadia adalah sepupu', async () => {
+    await buka(page, '#/hubungan?a=12&b=14');
+    await expect(page.locator('#rel-result .rel-term')).toHaveText('sepupu');
+    await expect(page.locator('#rel-result .rel-sentence')).toHaveText('Andi Pratama adalah sepupu dari Nadia Kusuma.');
+});
+
+test('tambah anggota baru lewat formulir', async () => {
+    await buka(page, '#/anggota');
+    await page.locator('#view-anggota [data-action="add-person"]').click();
+    await expect(page.locator('#modal-orang')).toHaveClass(/open/);
+    await page.fill('#f-nama-lengkap', 'Uji Otomatis');
+    await page.locator('#modal-orang label.radio', { hasText: 'Laki-laki' }).click();
+    await page.fill('#f-tahun-lahir', '2001');
+    await page.click('#btn-save-orang');
+    await expect(page.locator('#modal-orang')).not.toHaveClass(/open/);
+    await expect(page.locator('#toast')).toContainText('berhasil ditambahkan');
+
+    await page.fill('#search-orang', 'Uji Otomatis');
+    await expect(page.locator('#tbody-orang tr')).toHaveCount(1);
+    await expect(page.locator('#tbody-orang')).toContainText('Uji Otomatis');
+});
+
+test('riwayat: perubahan tercatat dan dapat diurungkan', async () => {
+    await buka(page, '#/riwayat');
+    await expect(page.locator('#history-list')).toContainText('Menambah Uji Otomatis');
+    await page.locator('#history-list [data-action="history-undo"]').first().click();
+    await expect(page.locator('#modal-confirm')).toHaveClass(/open/);
+    await page.click('#confirm-yes');
+    await expect(page.locator('#toast')).toContainText('diurungkan');
+
+    await buka(page, '#/anggota');
+    await page.fill('#search-orang', 'Uji Otomatis');
+    await expect(page.locator('#tbody-orang')).not.toContainText('Uji Otomatis');
+});
+
+test('riwayat: peringatan bila folder cadangan dapat dibuka dari web', async () => {
+    // Server bawaan PHP (php -S) tidak membaca .htaccess, jadi folder backups/ memang terbuka: peringatan HARUS tampil.
+    // Di Apache, set E2E_EXPECT_BACKUP_EXPOSED=0 karena .htaccess melindunginya.
+    const terbuka = process.env.E2E_EXPECT_BACKUP_EXPOSED !== '0';
+    await buka(page, '#/riwayat');
+    await expect(page.locator('#backup-list')).not.toContainText('Memuat');
+    if (terbuka) await expect(page.locator('#backup-exposed')).toBeVisible();
+    else await expect(page.locator('#backup-exposed')).toBeHidden();
+});
+
+test('akun: tambah admin kedua', async () => {
+    await page.click('#user-name');
+    await expect(page.locator('#modal-akun')).toHaveClass(/open/);
+    await expect(page.locator('#akun-list')).toContainText(ADMIN.user);
+    await expect(page.locator('#akun-list')).toContainText('Anda');
+
+    await page.locator('#akun-baru-wrap > summary').click();
+    await page.fill('#a-username', KEDUA.user);
+    await page.fill('#a-baru', KEDUA.pass);
+    await page.fill('#a-ulang', KEDUA.pass);
+    await page.fill('#a-saya', 'sandi-yang-salah');
+    await page.click('#btn-akun-baru');
+    await expect(page.locator('#form-akun-baru-error')).toContainText('Kata sandi Anda salah');
+
+    await page.fill('#a-saya', ADMIN.pass);
+    await page.click('#btn-akun-baru');
+    await expect(page.locator('#toast')).toContainText('berhasil dibuat');
+    await expect(page.locator('#akun-list')).toContainText(KEDUA.user);
+});
+
+test('akun: atur ulang sandi mengeluarkan sesi akun itu di perangkat lain', async ({ browser }) => {
+    // "Perangkat lain": konteks browser terpisah yang masuk sebagai akun kedua
+    const ctx2 = await browser.newContext();
+    const p2 = await ctx2.newPage();
+    pantau(p2, 'kedua');
+    await p2.goto('index.php');
+    await masuk(p2, KEDUA.user, KEDUA.pass);
+
+    await page.locator('#akun-list li', { hasText: KEDUA.user }).locator('[data-action="akun-reset"]').click();
+    await expect(page.locator('#modal-akun-aksi')).toHaveClass(/open/);
+    await page.fill('#x-baru', KEDUA.passBaru);
+    await page.fill('#x-ulang', KEDUA.passBaru);
+    await page.fill('#x-saya', ADMIN.pass);
+    await page.click('#btn-akun-aksi');
+    await expect(page.locator('#modal-akun-aksi')).not.toHaveClass(/open/);
+    await expect(page.locator('#toast')).toContainText('diatur ulang');
+
+    await p2.reload();
+    await expect(p2.locator('header .guest-only[data-action="open-login"]')).toBeVisible(); // sudah keluar
+    await masuk(p2, KEDUA.user, KEDUA.passBaru);
+    await ctx2.close();
+});
+
+test('akun: ganti kata sandi sendiri, lalu masuk dengan sandi baru', async () => {
+    await page.fill('#s-lama', ADMIN.pass);
+    await page.fill('#s-baru', ADMIN.passBaru);
+    await page.fill('#s-ulang', ADMIN.passBaru + 'x');
+    await page.click('#btn-sandi');
+    await expect(page.locator('#form-sandi-error')).toContainText('tidak sama');
+
+    await page.fill('#s-ulang', ADMIN.passBaru);
+    await page.click('#btn-sandi');
+    await expect(page.locator('#toast')).toContainText('berhasil diganti');
+    await page.locator('#modal-akun [data-close]').first().click();
+
+    // Perangkat ini tetap masuk setelah ganti sandi
+    await page.reload();
+    await expect(page.locator('#user-name')).toHaveText(ADMIN.user);
+
+    await keluar(page);
+    await masuk(page, ADMIN.user, ADMIN.passBaru);
+});
+
+test('akun: hapus admin kedua', async () => {
+    await page.click('#user-name');
+    await page.locator('#akun-list li', { hasText: KEDUA.user }).locator('[data-action="akun-hapus"]').click();
+    await page.fill('#x-saya', ADMIN.passBaru);
+    await page.click('#btn-akun-aksi');
+    await expect(page.locator('#toast')).toContainText('dihapus');
+    await expect(page.locator('#akun-list')).not.toContainText(KEDUA.user);
+    // Akun sendiri tidak punya tombol hapus
+    await expect(page.locator('#akun-list [data-action="akun-hapus"]')).toHaveCount(0);
+});
+
+test('tidak ada galat JavaScript maupun pelanggaran Content-Security-Policy', async () => {
+    expect(masalah, masalah.join('\n')).toEqual([]);
+});
