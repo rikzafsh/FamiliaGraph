@@ -1,0 +1,105 @@
+# Pengujian otomatis setiap push dan pull request:
+#  1. sintaks semua berkas PHP di beberapa versi PHP
+#  2. sintaks JavaScript + tes logika silsilah (node tests/graph.test.js)
+#  3. tools/selftest.php pada MySQL dan MariaDB sungguhan (migrasi dari skema lama + semua endpoint API)
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  php-lint:
+    name: Sintaks PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.4', '8.1', '8.3']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: php -l untuk semua berkas
+        run: |
+          status=0
+          while IFS= read -r -d '' f; do
+            php -l "$f" > /dev/null || status=1
+          done < <(find . -name '*.php' -not -path './.git/*' -print0)
+          exit $status
+
+  js:
+    name: JavaScript
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Sintaks
+        run: for f in assets/js/*.js tests/*.js; do node --check "$f"; done
+      - name: Tes logika silsilah
+        run: node tests/graph.test.js
+
+  selftest:
+    name: Selftest PHP ${{ matrix.php }} + ${{ matrix.db }}
+    needs: php-lint
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - php: '8.3'
+            db: 'mysql:8.0'
+          - php: '8.3'
+            db: 'mariadb:10.11'
+          - php: '7.4'
+            db: 'mariadb:10.6'
+          - php: '8.3'
+            db: 'mysql:8.0'
+            no_gd: true
+    services:
+      db:
+        image: ${{ matrix.db }}
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MARIADB_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          # Satu kombinasi diuji TANPA GD, agar jalur pembersihan metadata foto tanpa GD ikut teruji
+          extensions: ${{ matrix.no_gd && 'pdo_mysql, fileinfo, exif, :gd' || 'pdo_mysql, fileinfo, exif, gd' }}
+          coverage: none
+      - name: Konfigurasi database uji
+        run: |
+          cat > config.local.php <<'PHP'
+          <?php
+          define('DB_HOST', '127.0.0.1');
+          define('DB_PORT', 3306);
+          define('DB_USER', 'root');
+          define('DB_PASS', 'root');
+          PHP
+      - name: Tunggu database siap
+        run: |
+          for i in $(seq 1 60); do
+            php -r 'try { new PDO("mysql:host=127.0.0.1;port=3306", "root", "root"); exit(0); } catch (Throwable $e) { exit(1); }' && exit 0
+            sleep 2
+          done
+          echo "Database tidak siap dalam 120 detik"; exit 1
+      - name: Ekstensi PHP yang aktif
+        run: php -m
+      - name: php tools/selftest.php
+        run: php tools/selftest.php

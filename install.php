@@ -56,10 +56,10 @@ if (!$installed && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $confirm  = (string) ($_POST['confirm'] ?? '');
         $demo     = !empty($_POST['demo']);
 
-        if (!preg_match('/^[A-Za-z0-9_.-]{3,50}$/', $username)) {
-            $error = 'Nama pengguna 3–50 karakter: huruf, angka, titik, garis bawah, atau strip.';
-        } elseif (strlen($password) < 8) {
-            $error = 'Kata sandi minimal 8 karakter.';
+        if (($p = usernameProblem($username)) !== null) {
+            $error = $p;
+        } elseif (($p = passwordProblem($password, $username)) !== null) {
+            $error = $p;
         } elseif ($password !== $confirm) {
             $error = 'Konfirmasi kata sandi tidak sama.';
         } else {

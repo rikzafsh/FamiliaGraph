@@ -1,5 +1,5 @@
 -- =====================================================
--- FamiliaGraph — Skema Database LENGKAP (versi 3)
+-- FamiliaGraph — Skema Database LENGKAP (versi 4)
 -- Opsional: aplikasi membuat dan memigrasi semua ini otomatis (install.php / saat pertama dibuka).
 -- Aman untuk database lama: hanya CREATE ... IF NOT EXISTS, tidak ada DROP/TRUNCATE.
 -- Pada database yang SUDAH berisi data, tidak perlu menjalankan berkas ini: cukup buka aplikasi
@@ -58,6 +58,8 @@ CREATE TABLE IF NOT EXISTS pengguna (
   id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   username       VARCHAR(50)  NOT NULL,
   password_hash  VARCHAR(255) NOT NULL,
+  sesi_versi     INT UNSIGNED NOT NULL DEFAULT 0,
+  terakhir_masuk TIMESTAMP NULL DEFAULT NULL,
   created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uniq_username (username)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

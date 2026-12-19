@@ -1,5 +1,3 @@
-Berkas yang HARUS DIHAPUS dari folder aplikasi:
-  api/tree.php
-
-Salin isi folder FamiliaGraph/ ke folder aplikasi Anda (timpa bila ditanya).
-config.php ikut berubah (DB_PORT bawaan 3306): jika Anda sudah mengubah config.php sendiri, jangan timpa; cukup salin berkas lainnya.
+Tahap 2 (akun & CI). Terapkan SETELAH paket tahap 1 (perbaikan keamanan).
+Salin isi folder FamiliaGraph/ ke folder aplikasi Anda dan timpa bila ditanya.
+Folder .github/ hanya diperlukan di repositori GitHub, tidak di server.

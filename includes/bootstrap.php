@@ -10,6 +10,7 @@ require_once __DIR__ . '/migrate.php';
 require_once __DIR__ . '/audit.php';
 require_once __DIR__ . '/image.php';
 require_once __DIR__ . '/ratelimit.php';
+require_once __DIR__ . '/akun.php';
 
 date_default_timezone_set(APP_TIMEZONE);
 
@@ -118,13 +119,52 @@ function startSession(): void
     session_start();
 }
 
+/**
+ * Pengguna yang sedang masuk, atau null.
+ * Sesi diperiksa ulang ke database: akun yang sudah dihapus, atau sesi dari sebelum kata sandi diganti
+ * (sesi_versi berbeda), otomatis dianggap keluar.
+ */
 function currentUser(): ?array
 {
     startSession();
     if (!isset($_SESSION['uid'])) {
         return null;
     }
-    return ['id' => (int) $_SESSION['uid'], 'username' => (string) ($_SESSION['uname'] ?? '')];
+    $uid = (int) $_SESSION['uid'];
+    $sv  = (int) ($_SESSION['sv'] ?? 0);
+
+    // Satu pemeriksaan per request (tidak di-cache saat selftest, karena satu proses mensimulasikan banyak request)
+    static $cache = [];
+    $key = $uid . ':' . $sv;
+    if (!defined('FG_SELFTEST') && isset($cache[$key])) {
+        return $cache[$key] ?: null;
+    }
+
+    try {
+        $st = db()->prepare('SELECT username, sesi_versi FROM pengguna WHERE id = ?');
+        $st->execute([$uid]);
+        $row = $st->fetch();
+    } catch (Throwable $e) {
+        // Mis. migrasi belum berhasil (kolom belum ada): jangan mengunci admin keluar, pakai data sesi.
+        error_log('[FamiliaGraph] Sesi tidak dapat diperiksa: ' . $e->getMessage());
+        return ['id' => $uid, 'username' => (string) ($_SESSION['uname'] ?? '')];
+    }
+
+    if (!$row || (int) $row['sesi_versi'] !== $sv) {
+        unset($_SESSION['uid'], $_SESSION['uname'], $_SESSION['sv'], $_SESSION['csrf']);
+        $cache[$key] = false;
+        return null;
+    }
+    $_SESSION['uname'] = $row['username'];
+    return $cache[$key] = ['id' => $uid, 'username' => (string) $row['username']];
+}
+
+/** Simpan pengguna ke sesi (setelah login atau setelah sesi_versi miliknya dinaikkan). */
+function sessionLogin(array $user): void
+{
+    $_SESSION['uid']   = (int) $user['id'];
+    $_SESSION['uname'] = (string) $user['username'];
+    $_SESSION['sv']    = (int) ($user['sesi_versi'] ?? 0);
 }
 
 function isLoggedIn(): bool

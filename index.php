@@ -68,7 +68,7 @@ function asset(string $path): string
             <button type="button" class="btn btn-light btn-sm guest-only" data-action="open-login">Masuk</button>
             <div class="user-chip admin-only">
                 <a class="btn btn-light btn-sm" href="#/riwayat" title="Riwayat perubahan, cadangan, dan impor" aria-label="Riwayat dan cadangan">🕘<span class="hide-mobile"> Riwayat</span></a>
-                <span class="user-name" id="user-name"></span>
+                <button type="button" class="btn btn-light btn-sm user-name" id="user-name" data-action="open-akun" title="Akun &amp; kata sandi"></button>
                 <button type="button" class="btn btn-light btn-sm" data-action="logout">Keluar</button>
             </div>
         </div>
@@ -573,6 +573,83 @@ function asset(string $path): string
             <div class="modal-footer">
                 <button type="button" class="btn btn-light" data-close>Batal</button>
                 <button type="submit" class="btn btn-primary" id="btn-login">Masuk</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ==================== MODAL: AKUN ==================== -->
+<div class="modal" id="modal-akun" role="dialog" aria-modal="true" aria-labelledby="akun-title" aria-hidden="true">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h2 id="akun-title">Akun</h2>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+        </div>
+        <div class="modal-body">
+            <h3 class="suc-h" style="margin-top:0">Ganti kata sandi</h3>
+            <form id="form-sandi" novalidate>
+                <input type="text" id="s-username" autocomplete="username" hidden>
+                <label class="field"><span>Kata sandi lama</span>
+                    <input type="password" id="s-lama" autocomplete="current-password" required data-autofocus></label>
+                <label class="field"><span>Kata sandi baru <small class="muted">(minimal 8 karakter)</small></span>
+                    <input type="password" id="s-baru" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+                <label class="field"><span>Ulangi kata sandi baru</span>
+                    <input type="password" id="s-ulang" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+                <div id="form-sandi-error" class="form-error" role="alert" hidden></div>
+                <div class="quick-actions" style="margin-top:8px">
+                    <button type="submit" class="btn btn-primary" id="btn-sandi">Ganti kata sandi</button>
+                    <button type="button" class="btn btn-light" data-action="akun-keluar-lain">Keluarkan perangkat lain</button>
+                </div>
+                <p class="muted small">Setelah kata sandi diganti, perangkat lain yang sedang memakai akun ini otomatis keluar.</p>
+            </form>
+
+            <h3 class="suc-h">Akun admin</h3>
+            <p class="muted small" style="margin-top:0">Semua akun di bawah ini dapat menambah, mengubah, dan menghapus data keluarga.</p>
+            <ul id="akun-list" class="backup-list"></ul>
+
+            <details id="akun-baru-wrap" class="akun-baru">
+                <summary class="btn btn-light btn-sm">+ Tambah akun admin</summary>
+                <form id="form-akun-baru" novalidate>
+                    <label class="field"><span>Nama pengguna baru</span>
+                        <input type="text" id="a-username" autocomplete="off" maxlength="50" required
+                            pattern="[A-Za-z0-9_.\-]{3,50}"></label>
+                    <label class="field"><span>Kata sandi untuk akun baru</span>
+                        <input type="password" id="a-baru" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+                    <label class="field"><span>Ulangi kata sandi</span>
+                        <input type="password" id="a-ulang" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+                    <label class="field"><span>Kata sandi Anda <small class="muted">(untuk konfirmasi)</small></span>
+                        <input type="password" id="a-saya" autocomplete="current-password" required></label>
+                    <div id="form-akun-baru-error" class="form-error" role="alert" hidden></div>
+                    <button type="submit" class="btn btn-primary" id="btn-akun-baru" style="margin-top:8px">Buat akun</button>
+                </form>
+            </details>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL: ATUR ULANG / HAPUS AKUN LAIN ==================== -->
+<div class="modal" id="modal-akun-aksi" role="dialog" aria-modal="true" aria-labelledby="akun-aksi-title" aria-hidden="true" data-static>
+    <div class="modal-box modal-sm">
+        <div class="modal-header">
+            <h2 id="akun-aksi-title">Akun</h2>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+        </div>
+        <form id="form-akun-aksi" novalidate>
+            <div class="modal-body">
+                <p id="akun-aksi-intro"></p>
+                <div id="akun-aksi-sandi">
+                    <label class="field"><span>Kata sandi baru untuk akun ini</span>
+                        <input type="password" id="x-baru" autocomplete="new-password" minlength="8" maxlength="72"></label>
+                    <label class="field"><span>Ulangi kata sandi baru</span>
+                        <input type="password" id="x-ulang" autocomplete="new-password" minlength="8" maxlength="72"></label>
+                </div>
+                <label class="field"><span>Kata sandi Anda <small class="muted">(untuk konfirmasi)</small></span>
+                    <input type="password" id="x-saya" autocomplete="current-password" required></label>
+                <div id="form-akun-aksi-error" class="form-error" role="alert" hidden></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-close>Batal</button>
+                <button type="submit" class="btn btn-primary" id="btn-akun-aksi">Simpan</button>
             </div>
         </form>
     </div>

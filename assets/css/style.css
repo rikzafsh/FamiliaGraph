@@ -505,3 +505,11 @@ li.collapsed > .branch-toggle .chev { transform: rotate(-90deg); }
 .mode-card { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; cursor: pointer; }
 .mode-card input { margin-top: 4px; accent-color: var(--brand); }
 .mode-card small { display: block; color: var(--muted); }
+
+/* ---------- Akun ---------- */
+.user-name { font-weight: 600; }
+.akun-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.akun-baru { margin-top: 12px; }
+.akun-baru > summary { list-style: none; display: inline-flex; }
+.akun-baru > summary::-webkit-details-marker { display: none; }
+.akun-baru[open] > summary { margin-bottom: 10px; }

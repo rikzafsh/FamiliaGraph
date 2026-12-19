@@ -10,6 +10,7 @@
         auth: 'api/auth.php', graph: 'api/graph.php', orang: 'api/orang.php',
         nikah: 'api/pernikahan.php', seed: 'api/seed.php',
         riwayat: 'api/riwayat.php', backup: 'api/backup.php', impor: 'api/import.php',
+        pengguna: 'api/pengguna.php',
     };
 
     const S = {
@@ -80,6 +81,10 @@
         if (res.status === 419 && !o.retried) { // token kedaluwarsa: ambil yang baru dan ulangi sekali
             await loadAuth();
             return api(url, Object.assign({}, o, { retried: true }));
+        }
+        if (res.status === 401 && json.code === 'auth' && S.auth.logged_in) {
+            // Sesi berakhir di server (mis. kata sandi diganti di perangkat lain): tampilkan sebagai pengunjung lagi
+            loadAuth().catch(() => { /* abaikan */ });
         }
         if (!res.ok || json.success === false) throw new ApiError(json.message || 'Terjadi kesalahan', res.status, json.code);
         return json;
@@ -1878,7 +1883,7 @@
     /* ============================================================
        RIWAYAT, CADANGAN, IMPOR
        ============================================================ */
-    const AKSI_LABEL = { tambah: 'Tambah', ubah: 'Ubah', hapus: 'Hapus', impor: 'Sistem', urungkan: 'Urungkan' };
+    const AKSI_LABEL = { tambah: 'Tambah', ubah: 'Ubah', hapus: 'Hapus', impor: 'Sistem', urungkan: 'Urungkan', akun: 'Akun' };
     const FIELD_LABEL = {
         nama_lengkap: 'Nama lengkap', nama_panggilan: 'Nama panggilan', tahun_lahir: 'Tahun lahir', tahun_wafat: 'Tahun wafat',
         masih_hidup: 'Masih hidup', gelar_depan: 'Gelar depan', gelar_belakang: 'Gelar belakang', alamat: 'Alamat',
@@ -2151,6 +2156,145 @@
         } finally { btn.disabled = false; btn.textContent = 'Masuk'; }
     }
 
+    /* ============================================================
+       AKUN (ganti kata sandi, kelola akun admin)
+       ============================================================ */
+    const AK = { kind: null, id: null, name: '' };
+
+    function openAkun() {
+        if (!isAdmin()) { openLogin(); return; }
+        $('#form-sandi').reset();
+        $('#form-akun-baru').reset();
+        $('#akun-baru-wrap').open = false;
+        showFormError('form-sandi-error', '');
+        showFormError('form-akun-baru-error', '');
+        $('#s-username').value = S.auth.username || '';
+        $('#akun-list').innerHTML = '<li class="muted">Memuat…</li>';
+        openModal('modal-akun');
+        loadAkun();
+    }
+
+    async function loadAkun() {
+        const list = $('#akun-list');
+        try {
+            const j = await api(API.pengguna + '?action=list');
+            list.innerHTML = j.items.map((u) => `<li><div><strong>${esc(u.username)}</strong>${u.saya ? ' <span class="badge badge-alive">Anda</span>' : ''}
+                <div class="muted small">${u.terakhir_masuk ? 'Terakhir masuk ' + esc(fmtTime(u.terakhir_masuk)) : 'Belum pernah masuk'}</div></div>
+                ${u.saya ? '' : `<div class="akun-actions">
+                    <button type="button" class="btn btn-light btn-sm" data-action="akun-reset" data-id="${u.id}" data-name="${esc(u.username)}">Atur ulang sandi</button>
+                    <button type="button" class="btn btn-light btn-sm" data-action="akun-hapus" data-id="${u.id}" data-name="${esc(u.username)}">Hapus</button></div>`}</li>`).join('');
+        } catch (err) {
+            if (err.status === 401) { closeAllModals(); openLogin('Sesi Anda sudah berakhir. Silakan masuk kembali.'); return; }
+            list.innerHTML = `<li class="muted">${esc(err.message)}</li>`;
+        }
+    }
+
+    // Pemeriksaan cepat di browser; aturan lengkap tetap diperiksa server (includes/akun.php)
+    function checkNewPassword(pw, again) {
+        if (pw.length < 8) return 'Kata sandi minimal 8 karakter.';
+        if (new TextEncoder().encode(pw).length > 72) return 'Kata sandi terlalu panjang (maksimal 72 byte).';
+        if (pw !== again) return 'Konfirmasi kata sandi tidak sama.';
+        return '';
+    }
+
+    async function akunPost(action, fd, errBox, btn) {
+        showFormError(errBox, '');
+        const label = btn.textContent;
+        btn.disabled = true; btn.textContent = 'Memproses…';
+        try {
+            return await api(API.pengguna + '?action=' + action, { method: 'POST', body: fd });
+        } catch (err) {
+            if (err.status === 401) { closeAllModals(); openLogin('Sesi Anda sudah berakhir. Silakan masuk kembali.'); return null; }
+            showFormError(errBox, err.message);
+            return null;
+        } finally { btn.disabled = false; btn.textContent = label; }
+    }
+
+    async function submitSandi(e) {
+        e.preventDefault();
+        const lama = $('#s-lama').value, baru = $('#s-baru').value, ulang = $('#s-ulang').value;
+        if (!lama) { showFormError('form-sandi-error', 'Isi kata sandi lama Anda.'); $('#s-lama').focus(); return; }
+        const problem = checkNewPassword(baru, ulang);
+        if (problem) { showFormError('form-sandi-error', problem); $('#s-baru').focus(); return; }
+        const fd = new FormData();
+        fd.set('sandi_lama', lama); fd.set('password', baru); fd.set('confirm', ulang);
+        const j = await akunPost('sandi', fd, 'form-sandi-error', $('#btn-sandi'));
+        if (!j) return;
+        $('#form-sandi').reset();
+        $('#s-username').value = S.auth.username || '';
+        toast(j.message);
+    }
+
+    async function akunKeluarLain() {
+        const ok = await confirmDialog({
+            title: 'Keluarkan perangkat lain?',
+            html: '<p>Semua perangkat lain yang sedang masuk dengan akun ini akan dikeluarkan. Perangkat ini tetap masuk.</p>',
+            confirmText: 'Ya, keluarkan', danger: false,
+        });
+        if (!ok) return;
+        try {
+            const j = await api(API.pengguna + '?action=keluar_lain', { method: 'POST', body: new FormData() });
+            toast(j.message);
+        } catch (err) { toast(err.message, true); }
+    }
+
+    async function submitAkunBaru(e) {
+        e.preventDefault();
+        const username = $('#a-username').value.trim();
+        if (!/^[A-Za-z0-9_.-]{3,50}$/.test(username)) {
+            showFormError('form-akun-baru-error', 'Nama pengguna 3–50 karakter: huruf, angka, titik, garis bawah, atau strip.');
+            $('#a-username').focus(); return;
+        }
+        const problem = checkNewPassword($('#a-baru').value, $('#a-ulang').value);
+        if (problem) { showFormError('form-akun-baru-error', problem); $('#a-baru').focus(); return; }
+        if (!$('#a-saya').value) { showFormError('form-akun-baru-error', 'Isi kata sandi Anda untuk konfirmasi.'); $('#a-saya').focus(); return; }
+        const fd = new FormData();
+        fd.set('username', username); fd.set('password', $('#a-baru').value);
+        fd.set('confirm', $('#a-ulang').value); fd.set('sandi_saya', $('#a-saya').value);
+        const j = await akunPost('tambah', fd, 'form-akun-baru-error', $('#btn-akun-baru'));
+        if (!j) return;
+        $('#form-akun-baru').reset();
+        $('#akun-baru-wrap').open = false;
+        toast(j.message);
+        loadAkun();
+    }
+
+    function openAkunAksi(kind, id, name) {
+        AK.kind = kind; AK.id = id; AK.name = name;
+        $('#form-akun-aksi').reset();
+        showFormError('form-akun-aksi-error', '');
+        const reset = kind === 'reset';
+        $('#akun-aksi-title').textContent = reset ? 'Atur ulang kata sandi' : 'Hapus akun';
+        $('#akun-aksi-intro').innerHTML = reset
+            ? `Buat kata sandi baru untuk <strong>${esc(name)}</strong>, lalu sampaikan kepadanya secara langsung. Sesi yang sedang terbuka pada akun itu akan otomatis keluar.`
+            : `Akun <strong>${esc(name)}</strong> akan dihapus dan langsung keluar dari semua perangkat. Data keluarga dan riwayat perubahan tidak ikut terhapus.`;
+        $('#akun-aksi-sandi').hidden = !reset;
+        const btn = $('#btn-akun-aksi');
+        btn.textContent = reset ? 'Atur ulang' : 'Ya, hapus akun';
+        btn.className = 'btn ' + (reset ? 'btn-primary' : 'btn-danger');
+        openModal('modal-akun-aksi');
+        setTimeout(() => (reset ? $('#x-baru') : $('#x-saya')).focus(), 40);
+    }
+
+    async function submitAkunAksi(e) {
+        e.preventDefault();
+        const reset = AK.kind === 'reset';
+        const fd = new FormData();
+        fd.set('id', AK.id);
+        if (reset) {
+            const problem = checkNewPassword($('#x-baru').value, $('#x-ulang').value);
+            if (problem) { showFormError('form-akun-aksi-error', problem); $('#x-baru').focus(); return; }
+            fd.set('password', $('#x-baru').value); fd.set('confirm', $('#x-ulang').value);
+        }
+        if (!$('#x-saya').value) { showFormError('form-akun-aksi-error', 'Isi kata sandi Anda untuk konfirmasi.'); $('#x-saya').focus(); return; }
+        fd.set('sandi_saya', $('#x-saya').value);
+        const j = await akunPost(reset ? 'reset' : 'hapus', fd, 'form-akun-aksi-error', $('#btn-akun-aksi'));
+        if (!j) return;
+        closeModal('modal-akun-aksi');
+        toast(j.message);
+        loadAkun();
+    }
+
     async function logout() {
         try {
             const j = await api(API.auth + '?action=logout', { method: 'POST', body: new FormData() });
@@ -2169,6 +2313,10 @@
         'detail': (d) => showDetail(Number(d.id)),
         'retry': () => boot(),
         'open-login': () => openLogin(),
+        'open-akun': () => openAkun(),
+        'akun-keluar-lain': () => akunKeluarLain(),
+        'akun-reset': (d) => openAkunAksi('reset', Number(d.id), d.name),
+        'akun-hapus': (d) => openAkunAksi('hapus', Number(d.id), d.name),
         'logout': () => logout(),
         'toggle-theme': () => {
             const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
@@ -2266,6 +2414,9 @@
         $('#form-pernikahan').addEventListener('submit', submitMarriage);
         $('#p-status').addEventListener('change', (e) => { $('#p-cerai-wrap').hidden = e.target.value !== 'cerai'; });
         $('#form-login').addEventListener('submit', submitLogin);
+        $('#form-sandi').addEventListener('submit', submitSandi);
+        $('#form-akun-baru').addEventListener('submit', submitAkunBaru);
+        $('#form-akun-aksi').addEventListener('submit', submitAkunAksi);
         $('#form-relatif').addEventListener('submit', submitRelative);
         $('#form-impor').addEventListener('submit', submitImport);
         $('#imp-file').addEventListener('change', onImportFile);

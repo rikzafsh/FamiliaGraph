@@ -1,0 +1,32 @@
+Tambah pengelolaan akun admin dan CI GitHub Actions
+
+Akun:
+- Jendela Akun (klik nama pengguna di bar atas): ganti kata sandi
+  sendiri, keluarkan perangkat lain, tambah akun admin, atur ulang sandi
+  dan hapus akun lain. Tindakan atas akun lain mewajibkan kata sandi
+  pengguna yang sedang masuk; kegagalannya dihitung oleh pembatas login.
+- api/pengguna.php: endpoint list, sandi, keluar_lain, tambah, reset,
+  hapus. Akun sendiri dan akun terakhir tidak dapat dihapus (dijaga
+  dengan SELECT ... FOR UPDATE). Kata sandi tidak pernah dicatat di
+  riwayat; tindakan akun tercatat sebagai "Akun" dan tidak dapat
+  diurungkan.
+- Migrasi skema v4: pengguna.sesi_versi dan pengguna.terakhir_masuk.
+  currentUser() memeriksa sesi ke database, sehingga akun yang dihapus
+  atau sesi dari sebelum kata sandi diganti langsung dianggap keluar
+  (sebelumnya tetap masuk sampai sesi kedaluwarsa).
+- includes/akun.php: satu aturan nama pengguna & kata sandi untuk
+  install.php, API, dan tools/reset_password.php (min. 8, maks. 72 byte
+  karena batas bcrypt, tidak sama dengan nama pengguna, bukan sandi
+  umum). reset_password.php kini juga mengeluarkan sesi lama dan membuka
+  kunci login akun tersebut.
+- Login memperbarui hash bila PHP menaikkan standar algoritmenya
+  (password_needs_rehash) dan mencatat waktu terakhir masuk.
+- Antarmuka beralih ke mode pengunjung bila server menyatakan sesi
+  sudah berakhir.
+
+CI (.github/workflows/ci.yml):
+- php -l semua berkas di PHP 7.4, 8.1, 8.3.
+- node --check + node tests/graph.test.js.
+- tools/selftest.php pada MySQL 8.0, MariaDB 10.11, dan MariaDB 10.6
+  (PHP 7.4), plus satu kombinasi tanpa ekstensi GD.
+- selftest: uji baru untuk seluruh alur akun dan kedaluwarsa sesi.

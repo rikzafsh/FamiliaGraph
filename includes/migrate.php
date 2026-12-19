@@ -12,10 +12,11 @@
  * Versi 1: tabel orang, pernikahan, pengguna (skema awal).
  * Versi 2: hubungan anak (kandung/angkat/tiri), status pernikahan (menikah/cerai), riwayat perubahan.
  * Versi 3: tabel login_gagal (pembatasan percobaan login yang tidak bisa dihindari dengan membuang cookie).
+ * Versi 4: pengguna.sesi_versi (sesi lama tidak berlaku setelah sandi diganti/akun dihapus) dan pengguna.terakhir_masuk.
  */
 require_once __DIR__ . '/backup.php';
 
-const FG_SCHEMA_VERSION = 3;
+const FG_SCHEMA_VERSION = 4;
 
 function dbHasTable(PDO $pdo, string $table): bool
 {
@@ -109,6 +110,16 @@ function migrationSteps(): array
                     kunci_sampai  INT UNSIGNED NOT NULL DEFAULT 0,
                     INDEX idx_login_gagal_terakhir (terakhir)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+            },
+        ],
+        [
+            'version' => 4,
+            'name'    => 'Pengelolaan akun: versi sesi dan waktu terakhir masuk',
+            'run'     => function (PDO $pdo) {
+                // Dinaikkan setiap kali kata sandi diganti atau "keluar dari perangkat lain" dipakai;
+                // sesi yang menyimpan versi lama otomatis dianggap keluar.
+                addColumnIfMissing($pdo, 'pengguna', 'sesi_versi', 'INT UNSIGNED NOT NULL DEFAULT 0');
+                addColumnIfMissing($pdo, 'pengguna', 'terakhir_masuk', 'TIMESTAMP NULL DEFAULT NULL');
             },
         ],
     ];

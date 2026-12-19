@@ -1,5 +1,7 @@
 # 🌳 FamiliaGraph
 
+[![CI](https://github.com/rikzafsh/FamiliaGraph/actions/workflows/ci.yml/badge.svg)](https://github.com/rikzafsh/FamiliaGraph/actions/workflows/ci.yml)
+
 Aplikasi web silsilah keluarga: kelola anggota & pernikahan, lihat bagan keluarga interaktif,
 dan cek hubungan kekerabatan (sepupu, paman, ipar, kakek buyut, dst.).
 
@@ -49,13 +51,13 @@ dan cek hubungan kekerabatan (sepupu, paman, ipar, kakek buyut, dst.).
 index.php          halaman aplikasi (otomatis ke install.php jika belum terpasang)
 install.php        wizard pemasangan (terkunci setelah ada admin)
 config.php         pengaturan (timpa lewat config.local.php)
-api/               auth · graph · orang · pernikahan · export · seed  (semua JSON)
+api/               auth · pengguna · graph · orang · pernikahan · export · import · riwayat · backup · seed  (semua JSON)
 includes/          bootstrap (DB, sesi, CSRF) · schema · seed · response
 assets/js/graph.js logika silsilah murni (bagan, hubungan, statistik) — diuji
 assets/js/app.js   antarmuka
 assets/css/        style.css (terang/gelap, responsif, cetak)
 sql/schema.sql     skema manual (opsional)
-tests/             tes logika:  node tests/graph.test.js
+tests/             tes logika:  node tests/graph.test.js  (dijalankan otomatis oleh GitHub Actions, lihat .github/workflows/ci.yml)
 tools/             reset_password.php · migrate.php · selftest.php · strip_exif.php (CLI)
 uploads/           foto anggota (harus dapat ditulis server)
 ```
@@ -67,6 +69,16 @@ uploads/           foto anggota (harus dapat ditulis server)
 | `PUBLIC_READ` | `true`: pengunjung boleh melihat · `false`: wajib login untuk melihat |
 | `HIDE_PRIVATE_FOR_VISITORS` | sembunyikan alamat & catatan dari yang belum login |
 | `DEBUG` | `true` menampilkan detail error teknis (hanya untuk pengembangan) |
+
+## Akun admin
+
+Klik nama pengguna Anda di bar atas untuk membuka jendela **Akun**:
+- **Ganti kata sandi** (perlu kata sandi lama). Perangkat lain yang memakai akun itu otomatis keluar.
+- **Keluarkan perangkat lain**, mis. bila lupa keluar di komputer bersama.
+- **Tambah akun admin**, **atur ulang sandi**, atau **hapus** akun lain. Ketiganya meminta kata sandi Anda sendiri
+  sebagai konfirmasi, dan dicatat di Riwayat (tanpa kata sandinya). Akun terakhir tidak dapat dihapus.
+
+Semua akun memiliki hak yang sama (admin). Kata sandi minimal 8 karakter dan tidak boleh mudah ditebak.
 
 ## Keamanan
 
@@ -97,11 +109,12 @@ uploads/           foto anggota (harus dapat ditulis server)
   Pesan "Foto tidak dapat diproses" berarti berkasnya rusak atau formatnya tidak dikenali: simpan ulang sebagai JPG/PNG.
 - **Setelah memperbarui ke versi ini koneksi database gagal** → port bawaan kini 3306. Jika MySQL Anda memakai 3307,
   buat `config.local.php` berisi `<?php define('DB_PORT', 3307);`.
-- **Lupa kata sandi** → `php tools/reset_password.php admin KataSandiBaru123`
+- **Lupa kata sandi** → minta admin lain mengatur ulang lewat jendela Akun, atau dari terminal:
+  `php tools/reset_password.php admin KataSandiBaru123` (sesi lama akun itu otomatis keluar).
 - **Mengganti server / pindah komputer** → unduh cadangan JSON dari Beranda; salin juga folder `uploads/`.
 
 ## Batasan saat ini
-- Satu peran (admin). Belum ada multi-pengguna dengan hak berbeda atau impor dari JSON/GEDCOM.
+- Boleh ada beberapa akun, tetapi semuanya berperan admin. Belum ada peran dengan hak berbeda (mis. kontributor yang perubahannya perlu disetujui) maupun impor/ekspor GEDCOM.
 - Hubungan kekerabatan mencakup sedarah, pasangan, dan ipar/mertua/menantu; relasi berlapis (mis. ipar dari ipar) dinyatakan "belum ditemukan".
 
 

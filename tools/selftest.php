@@ -26,7 +26,7 @@ require_once __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../includes/schema.php';
 require_once __DIR__ . '/../includes/seed.php';
 require_once __DIR__ . '/../includes/importer.php';
-foreach (['auth', 'graph', 'orang', 'pernikahan', 'export', 'seed', 'import', 'riwayat', 'backup'] as $apiFile) {
+foreach (['auth', 'graph', 'orang', 'pernikahan', 'export', 'seed', 'import', 'riwayat', 'backup', 'pengguna'] as $apiFile) {
     require_once __DIR__ . '/../api/' . $apiFile . '.php';
 }
 
@@ -452,6 +452,61 @@ try {
     ok('foto yang diunggah disimpan tanpa metadata' . (extension_loaded('gd') ? ' (lewat GD)' : ' (tanpa GD)'),
         $e === null && $hasil !== '' && strpos($hasil, 'GPS') === false && @getimagesize(UPLOAD_DIR . 'foto_uji.png') !== false, (string) $e);
     @unlink($tmpIn);
+
+    /* ============ Pengelolaan akun ============ */
+    section('Pengelolaan akun: tambah, ganti/atur ulang sandi, hapus, sesi lama kedaluwarsa');
+    $r = call('penggunaDispatch', 'list');
+    ok('daftar akun berisi akun yang sedang masuk', $r['status'] === 200 && count($r['json']['items']) === 1 && $r['json']['items'][0]['saya'] === true, msg($r));
+    $baru = ['username' => 'kedua', 'password' => 'Sandi-Kedua-1', 'confirm' => 'Sandi-Kedua-1'];
+    $r = call('penggunaDispatch', 'tambah', $baru);
+    ok('tambah akun tanpa kata sandi sendiri ditolak (403)', $r['status'] === 403, $r['status']);
+    $r = call('penggunaDispatch', 'tambah', $baru + ['sandi_saya' => 'salah']);
+    ok('tambah akun dengan kata sandi sendiri yang salah ditolak (403)', $r['status'] === 403, $r['status']);
+    $r = call('penggunaDispatch', 'tambah', ['username' => 'ketiga', 'password' => '12345678', 'confirm' => '12345678', 'sandi_saya' => 'sandi-uji-123']);
+    ok('kata sandi yang mudah ditebak ditolak (422)', $r['status'] === 422, $r['status']);
+    $r = call('penggunaDispatch', 'tambah', $baru + ['sandi_saya' => 'sandi-uji-123']);
+    ok('tambah akun berhasil', $r['status'] === 200, msg($r));
+    $idKedua = (int) ($r['json']['id'] ?? 0);
+    $r = call('penggunaDispatch', 'tambah', $baru + ['sandi_saya' => 'sandi-uji-123']);
+    ok('nama pengguna ganda ditolak (409)', $r['status'] === 409, $r['status']);
+    ok('kata sandi tidak tersimpan di riwayat', (int) one($pdo, "SELECT COUNT(*) FROM riwayat WHERE sebelum LIKE '%Sandi-Kedua%' OR sesudah LIKE '%Sandi-Kedua%' OR ringkasan LIKE '%Sandi-Kedua%'") === 0);
+
+    $sesiA = $_SESSION;
+    $_SESSION = [];
+    $r = call('authDispatch', 'login', ['username' => 'kedua', 'password' => 'Sandi-Kedua-1']);
+    ok('akun baru dapat masuk', $r['status'] === 200, msg($r));
+    $sesiB = $_SESSION;
+
+    $_SESSION = $sesiA;
+    $r = call('penggunaDispatch', 'reset', ['id' => $idKedua, 'password' => 'Sandi-Baru-22', 'confirm' => 'Sandi-Baru-22', 'sandi_saya' => 'sandi-uji-123']);
+    ok('atur ulang sandi akun lain berhasil', $r['status'] === 200, msg($r));
+    $_SESSION = $sesiB;
+    $r = call('riwayatDispatch', 'list');
+    ok('sesi akun itu otomatis keluar setelah sandinya diatur ulang (401)', $r['status'] === 401, $r['status']);
+    $r = call('authDispatch', 'login', ['username' => 'kedua', 'password' => 'Sandi-Baru-22']);
+    ok('akun itu dapat masuk dengan sandi baru', $r['status'] === 200, msg($r));
+
+    $_SESSION = $sesiA;
+    $sesiALama = $_SESSION;
+    $r = call('penggunaDispatch', 'sandi', ['sandi_lama' => 'salah', 'password' => 'Sandi-Uji-456', 'confirm' => 'Sandi-Uji-456']);
+    ok('ganti sandi dengan sandi lama yang salah ditolak (403)', $r['status'] === 403, $r['status']);
+    $r = call('penggunaDispatch', 'sandi', ['sandi_lama' => 'sandi-uji-123', 'password' => 'Sandi-Uji-456', 'confirm' => 'Sandi-Uji-456x']);
+    ok('konfirmasi sandi baru yang berbeda ditolak (422)', $r['status'] === 422, $r['status']);
+    $r = call('penggunaDispatch', 'sandi', ['sandi_lama' => 'sandi-uji-123', 'password' => 'Sandi-Uji-456', 'confirm' => 'Sandi-Uji-456']);
+    ok('ganti sandi sendiri berhasil', $r['status'] === 200, msg($r));
+    $r = call('riwayatDispatch', 'list');
+    ok('perangkat ini tetap masuk setelah ganti sandi', $r['status'] === 200, $r['status']);
+    $sesiABaru = $_SESSION;
+    $_SESSION = $sesiALama;
+    $r = call('riwayatDispatch', 'list');
+    ok('salinan sesi dari sebelum ganti sandi (perangkat lain) otomatis keluar (401)', $r['status'] === 401, $r['status']);
+    $_SESSION = $sesiABaru;
+
+    $r = call('penggunaDispatch', 'hapus', ['id' => (int) $_SESSION['uid'], 'sandi_saya' => 'Sandi-Uji-456']);
+    ok('tidak dapat menghapus akun sendiri (422)', $r['status'] === 422, $r['status']);
+    $r = call('penggunaDispatch', 'hapus', ['id' => $idKedua, 'sandi_saya' => 'Sandi-Uji-456']);
+    ok('hapus akun lain berhasil', $r['status'] === 200, msg($r));
+    $pdo->exec('DELETE FROM login_gagal');
 } catch (Throwable $e) {
     $GLOBALS['fail']++;
     echo "\n[GAGAL TAK TERDUGA] " . get_class($e) . ': ' . $e->getMessage() . ' @ ' . basename($e->getFile()) . ':' . $e->getLine() . "\n";

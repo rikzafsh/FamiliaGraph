@@ -17,7 +17,7 @@ function authDispatch(): void
 
         case 'logout':
             requirePost();
-            unset($_SESSION['uid'], $_SESSION['uname'], $_SESSION['csrf']);
+            unset($_SESSION['uid'], $_SESSION['uname'], $_SESSION['sv'], $_SESSION['csrf']);
             if (!defined('FG_SELFTEST')) {
                 session_regenerate_id(true);
             }
@@ -65,7 +65,7 @@ function doLogin(): void
             . ($wait < 60 ? $wait . ' detik' : $menit . ' menit') . '.', 429, ['retry_after' => $wait]);
     }
 
-    $stmt = $pdo->prepare('SELECT id, username, password_hash FROM pengguna WHERE username = ?');
+    $stmt = $pdo->prepare('SELECT id, username, password_hash, sesi_versi FROM pengguna WHERE username = ?');
     $stmt->execute([$username]);
     $user = $stmt->fetch();
 
@@ -83,11 +83,19 @@ function doLogin(): void
     }
 
     loginRecordSuccess($pdo, $username);
+    if (password_needs_rehash($user['password_hash'], PASSWORD_DEFAULT)) { // algoritme/biaya hash diperbarui PHP
+        $pdo->prepare('UPDATE pengguna SET password_hash = ? WHERE id = ?')
+            ->execute([password_hash($password, PASSWORD_DEFAULT), (int) $user['id']]);
+    }
+    try {
+        $pdo->prepare('UPDATE pengguna SET terakhir_masuk = CURRENT_TIMESTAMP WHERE id = ?')->execute([(int) $user['id']]);
+    } catch (Throwable $e) {
+        error_log('[FamiliaGraph] Waktu masuk tidak dapat dicatat: ' . $e->getMessage());
+    }
     if (!defined('FG_SELFTEST')) {
         session_regenerate_id(true);
     }
-    $_SESSION['uid']   = (int) $user['id'];
-    $_SESSION['uname'] = $user['username'];
+    sessionLogin($user);
     unset($_SESSION['fails'], $_SESSION['lock_until'], $_SESSION['csrf']); // token baru setelah login
 
     jsonResponse(statusPayload());

@@ -12,8 +12,13 @@ require_once __DIR__ . '/../includes/schema.php';
 
 $username = $argv[1] ?? '';
 $password = $argv[2] ?? '';
-if ($username === '' || strlen($password) < 8) {
-    fwrite(STDERR, "Pemakaian: php tools/reset_password.php <username> <kata_sandi_minimal_8_karakter>\n");
+if ($username === '' || $password === '') {
+    fwrite(STDERR, "Pemakaian: php tools/reset_password.php <username> <kata_sandi_baru>\n");
+    exit(1);
+}
+$problem = usernameProblem($username) ?? passwordProblem($password, $username);
+if ($problem !== null) {
+    fwrite(STDERR, $problem . "\n");
     exit(1);
 }
 
@@ -24,8 +29,10 @@ try {
     $cek = $pdo->prepare('SELECT id FROM pengguna WHERE username = ?');
     $cek->execute([$username]);
     if ($cek->fetch()) {
-        $pdo->prepare('UPDATE pengguna SET password_hash = ? WHERE username = ?')->execute([$hash, $username]);
-        echo "Kata sandi untuk '$username' berhasil diubah.\n";
+        // sesi_versi dinaikkan: sesi yang masih terbuka dengan sandi lama otomatis keluar
+        $pdo->prepare('UPDATE pengguna SET password_hash = ?, sesi_versi = sesi_versi + 1 WHERE username = ?')->execute([$hash, $username]);
+        loginRecordSuccess($pdo, $username); // buka kunci login bila akun sedang terkunci
+        echo "Kata sandi untuk '$username' berhasil diubah. Sesi lama akun ini otomatis keluar.\n";
     } else {
         $pdo->prepare('INSERT INTO pengguna (username, password_hash) VALUES (?, ?)')->execute([$username, $hash]);
         echo "Akun '$username' berhasil dibuat.\n";

@@ -27,7 +27,7 @@ function cfg(string $name, $value): void
 
 // ---- Database (MySQL / MariaDB) ----
 cfg('DB_HOST', 'localhost');
-cfg('DB_PORT', 3306);                 // port bawaan MySQL/MariaDB (XAMPP/Laragon); ubah jika server Anda memakai port lain (mis. 3307)
+cfg('DB_PORT', 3307);                 // port bawaan MySQL/MariaDB (XAMPP/Laragon); ubah jika server Anda memakai port lain (mis. 3307)
 cfg('DB_NAME', 'silsilah_keluarga');
 cfg('DB_USER', 'root');
 cfg('DB_PASS', '');
@@ -57,3 +57,5 @@ cfg('FOTO_MAX_DIM', 1600);                  // sisi terpanjang foto (piksel) set
 
 error_reporting(E_ALL);
 ini_set('display_errors', DEBUG ? '1' : '0');
+
+define('DB_PORT', 3307);
