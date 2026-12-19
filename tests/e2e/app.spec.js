@@ -160,6 +160,25 @@ test('riwayat: peringatan bila folder cadangan dapat dibuka dari web', async () 
     else await expect(page.locator('#backup-exposed')).toBeHidden();
 });
 
+test('GEDCOM: unduh berkas, lalu pratinjau impornya', async () => {
+    await buka(page, '#/riwayat');
+    const [unduhan] = await Promise.all([
+        page.waitForEvent('download'),
+        page.locator('a[href*="format=gedcom"]').click(),
+    ]);
+    expect(unduhan.suggestedFilename()).toMatch(/\.ged$/);
+    const berkas = await unduhan.path();
+
+    await page.locator('[data-action="open-import"]').click();
+    await expect(page.locator('#modal-impor')).toHaveClass(/open/);
+    await page.setInputFiles('#imp-file', berkas);
+    await expect(page.locator('#imp-preview')).toContainText(/18\s*orang dan 7\s*pernikahan/);
+    await expect(page.locator('#imp-preview')).toContainText(/18\s*orang tampak sudah ada/);
+    await expect(page.locator('#btn-impor')).toBeEnabled();
+    await page.locator('#modal-impor [data-close]').first().click();
+    await expect(page.locator('#modal-impor')).not.toHaveClass(/open/);
+});
+
 test('akun: tambah admin kedua', async () => {
     await page.click('#user-name');
     await expect(page.locator('#modal-akun')).toHaveClass(/open/);

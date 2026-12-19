@@ -8,6 +8,7 @@
 require_once __DIR__ . '/includes/bootstrap.php';
 require_once __DIR__ . '/includes/schema.php';
 require_once __DIR__ . '/includes/seed.php';
+require_once __DIR__ . '/includes/dberror.php';
 
 startSession();
 sendSecurityHeaders('page');
@@ -17,13 +18,19 @@ function h($s): string
     return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
 }
 
-/** Pemeriksaan lingkungan: [label, lulus?, petunjuk] */
+/** Pemeriksaan lingkungan: [label, lulus?, petunjuk (teks, atau daftar langkah)] */
 function systemChecks(): array
 {
+    $dbProblem = extension_loaded('pdo_mysql') ? dbHealthProblem() : null;
+    $dbHelp    = $dbProblem ? dbErrorHelp($dbProblem) : null;
+    $dbHint    = $dbHelp
+        ? array_merge([$dbHelp['judul']], $dbHelp['langkah'])
+        : ($dbProblem ? 'Galat: ' . $dbProblem->getMessage() : '');
     $uploadOk = (is_dir(UPLOAD_DIR) && is_writable(UPLOAD_DIR)) || (!is_dir(UPLOAD_DIR) && @mkdir(UPLOAD_DIR, 0755, true));
     return [
         ['PHP versi 7.4 atau lebih baru (terpasang ' . PHP_VERSION . ')', version_compare(PHP_VERSION, '7.4.0', '>='), 'Perbarui PHP Anda.'],
         ['Ekstensi PDO MySQL', extension_loaded('pdo_mysql'), 'Aktifkan extension=pdo_mysql di php.ini lalu restart server.'],
+        ['Database dapat diakses (' . DB_HOST . ':' . DB_PORT . ', database ' . DB_NAME . ')', $dbProblem === null, $dbHint],
         ['Folder uploads dapat ditulis (untuk foto)', $uploadOk, 'Ubah hak akses folder "uploads" agar dapat ditulis oleh web server.'],
         ['Ekstensi fileinfo (validasi foto, opsional)', extension_loaded('fileinfo'), 'Tidak wajib, tetapi disarankan diaktifkan.'],
         ['Ekstensi GD (foto diperkecil & arah putarnya dirapikan, opsional)', extension_loaded('gd'),
@@ -34,6 +41,7 @@ function systemChecks(): array
 }
 
 $error     = null;
+$errorSteps = [];
 $done      = false;
 $seeded    = false;
 $installed = false;
@@ -85,8 +93,11 @@ if (!$installed && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 $done = true;
             } catch (Throwable $e) {
                 $dbReady = false;
-                $error   = 'Tidak dapat menyiapkan database. Pastikan MySQL/MariaDB sedang berjalan dan pengaturan di config.php benar '
+                $help    = dbErrorHelp($e);
+                $error   = $help ? $help['judul']
+                         : 'Tidak dapat menyiapkan database. Pastikan MySQL/MariaDB sedang berjalan dan pengaturan di config.php benar '
                          . '(host: ' . DB_HOST . ', port: ' . DB_PORT . ', pengguna: ' . DB_USER . ').';
+                $errorSteps = $help ? $help['langkah'] : [];
                 $detail  = $e->getMessage();
             }
         }
@@ -134,6 +145,8 @@ $token = csrfToken();
     .alert.okk { background:#e8f6ee; color:#14583a; border:1px solid #bfe3cf; }
     details { margin-top:8px; font-size:.85rem; color:var(--muted); }
     code { background:#eef3f0; padding:1px 6px; border-radius:5px; }
+    ol.steps { margin:6px 0 0; padding-left:20px; font-size:.88rem; }
+    ol.steps li { margin:4px 0; overflow-wrap:anywhere; }
 </style>
 </head>
 <body>
@@ -165,7 +178,10 @@ $token = csrfToken();
         <?php foreach ($checks as $c): ?>
             <li>
                 <span class="<?= $c[1] ? 'ok' : 'no' ?>"><?= $c[1] ? '✓' : '✗' ?></span>
-                <span><?= h($c[0]) ?><?php if (!$c[1]): ?><span class="hint"><?= h($c[2]) ?></span><?php endif; ?></span>
+                <span><?= h($c[0]) ?><?php if (!$c[1] && is_array($c[2])): ?>
+                    <span class="hint"><strong><?= h($c[2][0]) ?></strong></span>
+                    <ol class="steps"><?php foreach (array_slice($c[2], 1) as $step): ?><li><?= h($step) ?></li><?php endforeach; ?></ol>
+                <?php elseif (!$c[1] && $c[2] !== ''): ?><span class="hint"><?= h($c[2]) ?></span><?php endif; ?></span>
             </li>
         <?php endforeach; ?>
         </ul>
@@ -177,6 +193,7 @@ $token = csrfToken();
         <h2>2. Buat akun admin</h2>
         <?php if ($error): ?>
             <div class="alert err" role="alert"><?= h($error) ?>
+                <?php if (!empty($errorSteps)): ?><ol class="steps"><?php foreach ($errorSteps as $step): ?><li><?= h($step) ?></li><?php endforeach; ?></ol><?php endif; ?>
                 <?php if (!empty($detail)): ?><details><summary>Detail teknis</summary><?= h($detail) ?></details><?php endif; ?>
             </div>
         <?php endif; ?>

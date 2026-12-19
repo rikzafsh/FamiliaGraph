@@ -71,6 +71,23 @@ uploads/           foto anggota (harus dapat ditulis server)
 | `HIDE_PRIVATE_FOR_VISITORS` | sembunyikan alamat & catatan dari yang belum login |
 | `DEBUG` | `true` menampilkan detail error teknis (hanya untuk pengembangan) |
 
+## Pindah dari/ke aplikasi silsilah lain (GEDCOM)
+
+**GEDCOM** adalah format standar yang dipahami hampir semua aplikasi silsilah (MyHeritage, FamilySearch, Ancestry,
+Gramps, RootsMagic, dll.). Keduanya ada di menu 🕘 Riwayat:
+- **⬇ Unduh GEDCOM (.ged)**: semua anggota dan pernikahan dalam GEDCOM 5.5.1 (UTF-8).
+- **⬆ Impor dari berkas…**: pilih berkas `.ged`. Isinya dipratinjau dulu (jumlah orang, yang tampak sudah ada, dan
+  catatan konversi), lalu diimpor dengan cara yang sama seperti cadangan JSON: mode *tambah* (bisa diurungkan) atau *ganti*.
+
+Yang perlu diketahui:
+- FamiliaGraph hanya menyimpan **tahun**, sehingga tanggal lengkap dari aplikasi lain diringkas menjadi tahunnya.
+  Pekerjaan (OCCU) masuk ke catatan. Sumber (SOUR) dan media tidak diimpor.
+- **Foto tidak ikut**, baik saat ekspor maupun impor: berkas gambar tidak tersimpan di dalam GEDCOM.
+- Urutan anak serta hubungan angkat/tiri disimpan juga dalam tag khusus `_FG_…`, sehingga berkas GEDCOM dari
+  FamiliaGraph dapat diimpor kembali tanpa kehilangan data. Aplikasi lain mengabaikan tag itu.
+- Orang tanpa jenis kelamin di berkas asal diisi otomatis (dari perannya sebagai suami/istri) dan diberi catatan untuk diperiksa.
+- Berkas berpengodean UTF-8, UTF-16, dan ANSI (Windows-1252) dibaca otomatis. ANSEL hanya didukung tanpa huruf khusus.
+
 ## Akun admin
 
 Klik nama pengguna Anda di bar atas untuk membuka jendela **Akun**:
@@ -105,7 +122,7 @@ Semua akun memiliki hak yang sama (admin). Kata sandi minimal 8 karakter dan tid
 
 ## Pemecahan masalah
 
-- **"Koneksi database gagal" / halaman pemasangan gagal** → pastikan MySQL menyala, lalu cocokkan `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`. Port 3306 vs 3307 adalah penyebab paling umum.
+- **"Koneksi database gagal" / halaman pemasangan gagal** → halaman pemasangan kini menjelaskan galat yang umum beserta langkah perbaikannya (mis. galat 1932 *doesn't exist in engine* = tabel rusak di XAMPP). Selain itu: pastikan MySQL menyala, lalu cocokkan `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`. Port 3306 vs 3307 adalah penyebab paling umum.
 - **Foto gagal diunggah** → beri izin tulis pada folder `uploads/`; periksa `upload_max_filesize` di php.ini (≥ 2M).
   Pesan "Foto tidak dapat diproses" berarti berkasnya rusak atau formatnya tidak dikenali: simpan ulang sebagai JPG/PNG.
 - **Lupa kata sandi** → minta admin lain mengatur ulang lewat jendela Akun, atau dari terminal:
@@ -113,7 +130,8 @@ Semua akun memiliki hak yang sama (admin). Kata sandi minimal 8 karakter dan tid
 - **Mengganti server / pindah komputer** → unduh cadangan JSON dari Beranda; salin juga folder `uploads/`.
 
 ## Batasan saat ini
-- Boleh ada beberapa akun, tetapi semuanya berperan admin. Belum ada peran dengan hak berbeda (mis. kontributor yang perubahannya perlu disetujui) maupun impor/ekspor GEDCOM.
+- Boleh ada beberapa akun, tetapi semuanya berperan admin. Belum ada peran dengan hak berbeda (mis. kontributor yang perubahannya perlu disetujui).
+- Tanggal disimpan sebagai tahun saja (tanpa tanggal/bulan dan tempat lahir).
 - Hubungan kekerabatan mencakup sedarah, pasangan, dan ipar/mertua/menantu; relasi berlapis (mis. ipar dari ipar) dinyatakan "belum ditemukan".
 
 

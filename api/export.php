@@ -3,9 +3,11 @@
  * export.php — Unduh cadangan data.
  *   ?format=json  (bawaan)  : seluruh data orang + pernikahan (dapat diimpor kembali lewat menu Riwayat)
  *   ?format=csv             : daftar anggota keluarga (bisa dibuka di Excel)
+ *   ?format=gedcom          : GEDCOM 5.5.1 untuk aplikasi silsilah lain (MyHeritage, FamilySearch, Gramps, dll.)
  * Mengikuti aturan privasi: pengunjung yang belum login tidak mendapat alamat/catatan.
  */
 require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../includes/gedcom.php';
 
 function exportDispatch(): void
 {
@@ -59,6 +61,14 @@ function exportDispatch(): void
     $pernikahan = [];
     foreach ($pdo->query('SELECT * FROM pernikahan ORDER BY id ASC') as $row) {
         $pernikahan[] = normalizePernikahan($row);
+    }
+
+    if ($format === 'gedcom') {
+        header('Content-Type: application/x-gedcom; charset=utf-8');
+        header('Content-Disposition: attachment; filename="familiagraph-' . $stamp . '.ged"');
+        header('Cache-Control: no-store');
+        echo gedcomExport($orang, $pernikahan);
+        return;
     }
 
     header('Content-Type: application/json; charset=utf-8');

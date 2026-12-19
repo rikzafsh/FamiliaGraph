@@ -271,6 +271,7 @@ function asset(string $path): string
                 <p class="muted small">Cadangan berisi seluruh anggota dan pernikahan. Cadangan otomatis juga dibuat sebelum database diperbarui dan sebelum mengganti data lewat impor.</p>
                 <div class="quick-actions" style="margin-top:6px">
                     <a class="btn btn-light" href="api/export.php?format=json">⬇ Unduh cadangan (JSON)</a>
+                    <a class="btn btn-light" href="api/export.php?format=gedcom" title="Untuk dibuka di aplikasi silsilah lain: MyHeritage, FamilySearch, Gramps, Ancestry, dll.">⬇ Unduh GEDCOM (.ged)</a>
                     <button type="button" class="btn btn-light" data-action="backup-create">💾 Buat cadangan di server</button>
                     <button type="button" class="btn btn-primary" data-action="open-import">⬆ Impor dari berkas…</button>
                 </div>
@@ -502,13 +503,13 @@ function asset(string $path): string
 <div class="modal" id="modal-impor" role="dialog" aria-modal="true" aria-labelledby="impor-title" data-static aria-hidden="true">
     <div class="modal-box modal-lg">
         <div class="modal-header">
-            <h2 id="impor-title">Impor cadangan</h2>
+            <h2 id="impor-title">Impor data</h2>
             <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
         </div>
         <form id="form-impor" novalidate>
             <div class="modal-body">
-                <label class="field"><span>Berkas cadangan (.json hasil ekspor FamiliaGraph)</span>
-                    <input type="file" id="imp-file" accept=".json,application/json" data-autofocus></label>
+                <label class="field"><span>Berkas cadangan FamiliaGraph (.json) atau GEDCOM (.ged) dari aplikasi silsilah lain</span>
+                    <input type="file" id="imp-file" accept=".json,application/json,.ged,.gedcom" data-autofocus></label>
                 <div id="imp-preview" class="imp-preview" hidden></div>
                 <fieldset id="imp-modes" hidden>
                     <legend>Cara impor</legend>

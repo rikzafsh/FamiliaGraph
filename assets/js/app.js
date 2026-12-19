@@ -2074,17 +2074,33 @@
         $('#btn-impor').disabled = true; $('#imp-preview').hidden = true; $('#imp-modes').hidden = true;
         showFormError('form-impor-error', '');
         if (!f) return;
-        if (f.size > 8 * 1024 * 1024) { showFormError('form-impor-error', 'Berkas terlalu besar (maksimal 8 MB).'); return; }
+        if (f.size > 16 * 1024 * 1024) { showFormError('form-impor-error', 'Berkas terlalu besar (maksimal 16 MB).'); return; }
         let data;
-        try { IMP.text = await f.text(); data = JSON.parse(IMP.text); }
-        catch (e) { showFormError('form-impor-error', 'Berkas bukan JSON yang valid.'); return; }
+        let gedNotes = [];
+        const head = await f.slice(0, 64).text();
+        if (/\.ged(com)?$/i.test(f.name) || /^[\uFEFF\s]*0\s+HEAD/.test(head) || /^[\uFFFD\s]*0\u0000/.test(head)) {
+            // GEDCOM: diubah di server (berkas dikirim apa adanya agar pengodean ANSI/UTF-16 terbaca benar)
+            const fd = new FormData();
+            fd.set('berkas', f);
+            $('#imp-preview').innerHTML = '<p class="muted" style="margin:0">Membaca berkas GEDCOM…</p>';
+            $('#imp-preview').hidden = false;
+            try {
+                const j = await api(API.impor + '?action=gedcom', { method: 'POST', body: fd });
+                data = j.data; gedNotes = j.catatan || [];
+                IMP.text = JSON.stringify(data);
+            } catch (err) { $('#imp-preview').hidden = true; showFormError('form-impor-error', err.message); return; }
+        } else {
+            try { IMP.text = await f.text(); data = JSON.parse(IMP.text); }
+            catch (e) { showFormError('form-impor-error', 'Berkas bukan cadangan JSON FamiliaGraph maupun GEDCOM yang valid.'); return; }
+        }
         if (!data || !Array.isArray(data.orang)) { showFormError('form-impor-error', 'Berkas ini bukan cadangan FamiliaGraph (bagian "orang" tidak ditemukan).'); return; }
         const existing = new Set(Array.from(S.idx.people.values()).map((p) => dupKey(p.nama_lengkap, p.tahun_lahir, p.jenis_kelamin)));
         const dup = data.orang.filter((o) => existing.has(dupKey(o.nama_lengkap || '', o.tahun_lahir, o.jenis_kelamin))).length;
         const nikah = Array.isArray(data.pernikahan) ? data.pernikahan.length : 0;
         $('#imp-preview').innerHTML = `<p style="margin:0"><strong>${data.orang.length}</strong> orang dan <strong>${nikah}</strong> pernikahan dalam berkas.
             ${dup ? `<strong>${dup}</strong> orang tampak sudah ada di data Anda.` : 'Tidak ada yang tampak sama dengan data Anda.'}
-            ${data.diekspor_pada ? `<span class="muted small"> Diekspor ${esc(fmtTime(String(data.diekspor_pada).replace('T', ' ')))}.</span>` : ''}</p>`;
+            ${data.diekspor_pada ? `<span class="muted small"> Diekspor ${esc(fmtTime(String(data.diekspor_pada).replace('T', ' ')))}.</span>` : ''}</p>
+            ${gedNotes.length ? `<ul class="checklist small" style="margin:8px 0 0">${gedNotes.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}`;
         $('#imp-preview').hidden = false; $('#imp-modes').hidden = false;
         IMP.valid = true;
         updateImportState();

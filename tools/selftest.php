@@ -26,6 +26,7 @@ require_once __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../includes/schema.php';
 require_once __DIR__ . '/../includes/seed.php';
 require_once __DIR__ . '/../includes/importer.php';
+require_once __DIR__ . '/../includes/gedcom.php';
 foreach (['auth', 'graph', 'orang', 'pernikahan', 'export', 'seed', 'import', 'riwayat', 'backup', 'pengguna'] as $apiFile) {
     require_once __DIR__ . '/../api/' . $apiFile . '.php';
 }
@@ -507,6 +508,26 @@ try {
     $r = call('penggunaDispatch', 'hapus', ['id' => $idKedua, 'sandi_saya' => 'Sandi-Uji-456']);
     ok('hapus akun lain berhasil', $r['status'] === 200, msg($r));
     $pdo->exec('DELETE FROM login_gagal');
+
+    /* ============ GEDCOM ============ */
+    section('GEDCOM: ekspor, konversi, dan impor kembali');
+    $jmlOrang = (int) one($pdo, 'SELECT COUNT(*) FROM orang');
+    $jmlNikah = (int) one($pdo, 'SELECT COUNT(*) FROM pernikahan');
+    $r = call('exportDispatch', 'x', [], ['get' => ['format' => 'gedcom']]);
+    $ged = (string) $r['raw'];
+    ok('ekspor GEDCOM menghasilkan berkas GEDCOM 5.5.1', strpos($ged, "0 HEAD\r\n") === 0 && strpos($ged, '2 VERS 5.5.1') !== false && substr($ged, -8) === "0 TRLR\r\n");
+    ok('jumlah INDI = jumlah orang', substr_count($ged, ' INDI' . "\r\n") === $jmlOrang, substr_count($ged, ' INDI' . "\r\n") . ' vs ' . $jmlOrang);
+    $r = call('importDispatch', 'gedcom', ['payload' => $ged]);
+    ok('konversi GEDCOM berhasil', $r['status'] === 200 && count($r['json']['data']['orang'] ?? []) === $jmlOrang
+        && count($r['json']['data']['pernikahan'] ?? []) === $jmlNikah, msg($r));
+    $payload = json_encode($r['json']['data'] ?? []);
+    $r = call('importDispatch', 'x', ['payload' => $payload, 'mode' => 'tambah', 'skip_duplicates' => '1']);
+    ok('impor kembali (mode tambah) melewati semua orang yang sudah ada', $r['status'] === 200
+        && ($r['json']['stats']['orang_baru'] ?? -1) === 0 && ($r['json']['stats']['orang_dilewati'] ?? -1) === $jmlOrang, msg($r));
+    ok('data tidak berubah setelah impor kembali', (int) one($pdo, 'SELECT COUNT(*) FROM orang') === $jmlOrang
+        && (int) one($pdo, 'SELECT COUNT(*) FROM pernikahan') === $jmlNikah);
+    $r = call('importDispatch', 'gedcom', ['payload' => 'bukan gedcom']);
+    ok('berkas yang bukan GEDCOM ditolak (422)', $r['status'] === 422, $r['status']);
 } catch (Throwable $e) {
     $GLOBALS['fail']++;
     echo "\n[GAGAL TAK TERDUGA] " . get_class($e) . ': ' . $e->getMessage() . ' @ ' . basename($e->getFile()) . ':' . $e->getLine() . "\n";

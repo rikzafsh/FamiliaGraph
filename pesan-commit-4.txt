@@ -1,0 +1,27 @@
+Tambah impor/ekspor GEDCOM dan penjelasan galat database di installer
+
+GEDCOM (includes/gedcom.php):
+- Ekspor GEDCOM 5.5.1 UTF-8 (api/export.php?format=gedcom): INDI dengan
+  nama, NPFX/NSFX/NICK, SEX, BIRT/DEAT (tahun), RESI/ADDR, NOTE; FAM dari
+  pernikahan dan dari pasangan ayah+ibu setiap anak, dengan MARR/DIV dan
+  CHIL terurut. PEDI birth/adopted; urutan anak dan hubungan tiri/angkat
+  disimpan juga di tag _FG_* agar pulang-pergi tanpa kehilangan data.
+  Teks panjang dipecah CONT/CONC, "@" di teks di-escape.
+- Impor (api/import.php?action=gedcom): GEDCOM diubah menjadi data
+  cadangan JSON lalu diproses importer yang sudah ada (validasi, deteksi
+  orang ganda, mode tambah/ganti, Urungkan). Mendukung UTF-8, UTF-16 BOM,
+  ANSI; NAME bergaris miring, GIVN/SURN; tanggal lengkap/perkiraan
+  menjadi tahun; NOTE berpenunjuk; FAMC+PEDI maupun CHIL+_FREL/_MREL;
+  OCCU ke catatan; jenis kelamin kosong ditebak dari peran dan diberi
+  catatan. Pratinjau menampilkan catatan konversi sebelum menyimpan.
+- Tombol "Unduh GEDCOM" di menu Riwayat; dialog impor menerima .ged.
+
+Installer (includes/dberror.php):
+- Pemeriksaan sistem kini menguji koneksi database dan apakah tabel yang
+  ada dapat dibaca.
+- Galat umum dijelaskan beserta langkah perbaikan: 1932 (tabel rusak di
+  XAMPP), 1045 (sandi salah), 1044/1142 (hak kurang), 2002/2003
+  (MySQL mati / port salah, termasuk catatan socket "localhost" di Linux).
+
+Tes: selftest (ekspor -> konversi -> impor kembali tanpa duplikat) dan
+Playwright (unduh .ged lalu pratinjau impornya).
