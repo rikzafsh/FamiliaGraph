@@ -511,6 +511,98 @@
         return 'kerabat sedarah jauh';
     }
 
+    /* ---------------- Istilah kekerabatan daerah ---------------- */
+    // Generasi ke-3 dst. (sama untuk arah ke atas dan ke bawah). Sumber: Bausastra Jawa (Poerwadarminta, 1939) dan
+    // pancakaki Sunda (Satjadibrata). Hanya istilah yang tercatat di sumber yang dipakai; selebihnya tidak ditampilkan.
+    const JAWA_GEN = [null, null, null, 'buyut', 'canggah', 'wareng', 'udheg-udheg', 'gantung siwur', 'gropak senthe', 'debog bosok', 'galih asem'];
+    const SUNDA_GEN = [null, null, null, 'buyut', 'bao', 'janggawaréng', 'udeg-udeg', 'gantung siwur', 'bau sinduk'];
+
+    const parentIds = (p) => [p.id_ayah, p.id_ibu].filter((x) => x);
+
+    /** X lebih tua dari Y? true / false / null (tidak dapat ditentukan). Tahun lahir, lalu "anak ke-" bila sekandung. */
+    function seniority(X, Y) {
+        if (!X || !Y) return null;
+        if (X.tahun_lahir != null && Y.tahun_lahir != null && X.tahun_lahir !== Y.tahun_lahir) return X.tahun_lahir < Y.tahun_lahir;
+        const shareParent = parentIds(X).some((id) => parentIds(Y).includes(id));
+        if (shareParent && X.anak_ke != null && Y.anak_ke != null && X.anak_ke !== Y.anak_ke) return X.anak_ke < Y.anak_ke;
+        return null;
+    }
+
+    function isSibling(idx, xId, yId) {
+        if (xId === yId) return false;
+        const r = bloodRelation(idx, xId, yId);
+        return !!r && r.a === 1 && r.b === 1;
+    }
+
+    /**
+     * Sebutan A terhadap B dalam bahasa Jawa dan Sunda untuk hubungan sedarah (rel dari bloodRelation).
+     * Mengembalikan [{ bahasa, istilah, catatan }]; kosong bila tidak ada istilah yang pasti.
+     */
+    function regionalTerms(idx, rel, A, B) {
+        const a = rel.a;
+        const b = rel.b;
+        const L = A.jenis_kelamin === 'L';
+        const out = [];
+        const add = (bahasa, istilah, catatan) => out.push({ bahasa, istilah, catatan: catatan || null });
+        const person = (id) => idx.people.get(id);
+        const slotWord = (P) => (P ? (P.jenis_kelamin === 'L' ? 'ayah' : 'ibu') : 'orang tua');
+
+        if (b === 0) { // A keturunan B
+            if (a === 1) { add('Jawa', 'anak'); add('Sunda', 'anak'); }
+            else if (a === 2) { add('Jawa', 'putu'); add('Sunda', 'incu'); }
+            else {
+                if (JAWA_GEN[a]) add('Jawa', JAWA_GEN[a]);
+                if (SUNDA_GEN[a]) add('Sunda', SUNDA_GEN[a]);
+            }
+        } else if (a === 0) { // A leluhur B
+            if (b === 1) { add('Jawa', L ? 'bapak' : 'ibu (simbok)'); add('Sunda', L ? 'bapa' : 'indung'); }
+            else if (b === 2) { add('Jawa', L ? 'mbah kakung' : 'mbah putri'); add('Sunda', L ? 'aki' : 'nini'); }
+            else {
+                if (JAWA_GEN[b]) add('Jawa', b === 3 ? 'mbah buyut' : JAWA_GEN[b]);
+                if (SUNDA_GEN[b]) add('Sunda', SUNDA_GEN[b]);
+            }
+        } else if (a === 1 && b === 1) { // saudara: menurut urutan usia
+            const o = seniority(A, B);
+            if (o === true) { add('Jawa', L ? 'mas (kangmas)' : 'mbak (mbakyu)'); add('Sunda', 'lanceuk'); }
+            else if (o === false) { add('Jawa', 'adhi'); add('Sunda', 'adi'); }
+        } else if (a === 1 && b === 2) { // saudara orang tua: dibandingkan dengan orang tua B yang bersaudara dengan A
+            const P = person(parentIds(B).find((id) => isSibling(idx, id, A.id)));
+            const o = seniority(A, P);
+            const ortu = slotWord(P);
+            if (o === true) { add('Jawa', L ? 'pakdhe' : 'budhe'); add('Sunda', 'ua'); }
+            else if (o === false) { add('Jawa', L ? 'paklik' : 'bulik'); add('Sunda', L ? 'emang' : 'bibi'); }
+            else {
+                add('Jawa', L ? 'pakdhe / paklik' : 'budhe / bulik',
+                    (L ? 'pakdhe' : 'budhe') + ' bila lebih tua dari ' + ortu + ', ' + (L ? 'paklik' : 'bulik') + ' bila lebih muda; isi tahun lahir agar dapat ditentukan');
+                add('Sunda', L ? 'ua / emang' : 'ua / bibi', 'ua bila lebih tua dari ' + ortu + ', ' + (L ? 'emang' : 'bibi') + ' bila lebih muda');
+            }
+        } else if (a === 1 && b === 3) { // saudara kakek/nenek
+            const grand = [];
+            parentIds(B).forEach((pid) => { const P = person(pid); if (P) parentIds(P).forEach((g) => grand.push(g)); });
+            const G = person(grand.find((id) => isSibling(idx, id, A.id)));
+            const o = seniority(A, G);
+            if (o === true) add('Jawa', 'mbah dhe');
+            else if (o === false) add('Jawa', 'mbah lik');
+            else add('Jawa', 'mbah dhe / mbah lik', 'mbah dhe bila lebih tua dari kakek/nenek, mbah lik bila lebih muda');
+            add('Sunda', L ? 'aki ti gigir' : 'nini ti gigir');
+        } else if (a === 2 && b === 1) {
+            add('Jawa', 'ponakan (keponakan)'); add('Sunda', 'alo');
+        } else if (a === 3 && b === 1) {
+            add('Sunda', 'incu ti gigir');
+        } else if (a === 2 && b === 2) { // sepupu: Sunda membedakan menurut usia orang tua masing-masing
+            let PA = null, PB = null;
+            parentIds(A).forEach((pa) => parentIds(B).forEach((pb) => { if (!PA && isSibling(idx, pa, pb)) { PA = person(pa); PB = person(pb); } }));
+            add('Jawa', 'sedulur misanan');
+            const o = seniority(PA, PB);
+            if (o === true) add('Sunda', 'dulur misan (kapilanceuk)', 'anak dari ua-nya');
+            else if (o === false) add('Sunda', 'dulur misan (kapiadi)', 'anak dari emang/bibi-nya');
+            else add('Sunda', 'dulur misan');
+        } else if (a === 3 && b === 3) {
+            add('Jawa', 'sedulur mindhoan');
+        }
+        return out;
+    }
+
     /**
      * "A adalah <sebutan> dari B". Mengembalikan { kind, term, text }.
      * kind: self | blood | spouse | inlaw | none
@@ -531,15 +623,16 @@
         const rel = bloodRelation(idx, aId, bId);
         if (rel) {
             let term = bloodTerm(rel, A, B);
-            // anak/orang tua angkat atau tiri
+            let daerah = regionalTerms(idx, rel, A, B);
+            // anak/orang tua angkat atau tiri (istilah daerah untuk itu tidak ditampilkan)
             if (rel.a === 1 && rel.b === 0) {
                 const lt = linkType(A, B.id);
-                if (lt !== 'kandung') term = 'anak ' + lt;
+                if (lt !== 'kandung') { term = 'anak ' + lt; daerah = []; }
             } else if (rel.a === 0 && rel.b === 1) {
                 const lt = linkType(B, A.id);
-                if (lt !== 'kandung') term = (A.jenis_kelamin === 'L' ? 'ayah ' : 'ibu ') + lt;
+                if (lt !== 'kandung') { term = (A.jenis_kelamin === 'L' ? 'ayah ' : 'ibu ') + lt; daerah = []; }
             }
-            return { kind: 'blood', term, text: say(term) };
+            return { kind: 'blood', term, text: say(term), daerah };
         }
 
         // 2. Suami / istri
@@ -555,11 +648,12 @@
             const r = bloodRelation(idx, aId, s.id);
             if (!r) continue;
             let term;
-            if (r.a === 0 && r.b === 1) term = ex(s.marriage) + 'mertua';
+            let daerah = [];
+            if (r.a === 0 && r.b === 1) { term = ex(s.marriage) + 'mertua'; if (!ex(s.marriage)) daerah = [{ bahasa: 'Jawa', istilah: 'maratuwa', catatan: null }]; }
             else if (r.a === 1 && r.b === 1) term = ex(s.marriage) + 'ipar';
             else if (r.a === 1 && r.b === 0) term = 'anak tiri';
             else term = bloodTerm(r, A, S) + ' dari pasangannya';
-            return { kind: 'inlaw', term, text: say(term, ' (melalui ' + S.nama_lengkap + ')'), pair: [aId, S.id], extra: { id: bId, beside: S.id } };
+            return { kind: 'inlaw', term, text: say(term, ' (melalui ' + S.nama_lengkap + ')'), pair: [aId, S.id], extra: { id: bId, beside: S.id }, daerah };
         }
 
         // 4. A pasangan dari kerabat sedarah B
@@ -568,11 +662,12 @@
             const r = bloodRelation(idx, s.id, bId);
             if (!r) continue;
             let term;
-            if (r.a === 1 && r.b === 0) term = ex(s.marriage) + 'menantu';
+            let daerah = [];
+            if (r.a === 1 && r.b === 0) { term = ex(s.marriage) + 'menantu'; if (!ex(s.marriage)) daerah = [{ bahasa: 'Jawa', istilah: 'mantu (anak mantu)', catatan: null }]; }
             else if (r.a === 1 && r.b === 1) term = ex(s.marriage) + 'ipar';
             else if (r.a === 0 && r.b === 1) term = A.jenis_kelamin === 'L' ? 'ayah tiri' : 'ibu tiri';
             else term = spouseWord(A, S, s.marriage) + ' dari ' + bloodTerm(r, S, B);
-            return { kind: 'inlaw', term, text: say(term, ' (melalui ' + S.nama_lengkap + ')'), pair: [S.id, bId], extra: { id: aId, beside: S.id } };
+            return { kind: 'inlaw', term, text: say(term, ' (melalui ' + S.nama_lengkap + ')'), pair: [S.id, bId], extra: { id: aId, beside: S.id }, daerah };
         }
 
         return {
@@ -861,7 +956,7 @@
         buildIndex, displayName, ageOf, yearsLabel, personLabel,
         parentsOf, siblingsOf, getRelatives, descendantIds, suggestAnakKe,
         buildDescendantTree, buildAncestorTree, buildFocalChart, fullSiblings,
-        computeStats, dataQuality, searchPeople, describeRelation, buildMeetingChart, fold, linkType,
+        computeStats, dataQuality, searchPeople, describeRelation, regionalTerms, buildMeetingChart, fold, linkType,
         successionRules: () => SUCCESSION_RULES, computeSuccession, buildSuccessionTree,
     };
 });

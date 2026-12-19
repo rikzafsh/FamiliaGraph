@@ -518,4 +518,58 @@ test('usia & label tahun', () => {
     assert.strictEqual(FG.yearsLabel(idx.people.get(1)), '1940 – 2012');
 });
 
+
+/* ---- Istilah kekerabatan daerah (Jawa & Sunda) ---- */
+const daerah = (ix, a, b) => {
+    const out = {};
+    (FG.describeRelation(ix, a, b).daerah || []).forEach((d) => { out[d.bahasa] = d.istilah; });
+    return out;
+};
+test('istilah daerah: orang tua, kakek, buyut (ke atas dan ke bawah)', () => {
+    assert.deepStrictEqual(daerah(idx, 5, 12), { Jawa: 'bapak', Sunda: 'bapa' });          // Budi -> Andi
+    assert.deepStrictEqual(daerah(idx, 9, 12), { Jawa: 'ibu (simbok)', Sunda: 'indung' });
+    assert.deepStrictEqual(daerah(idx, 1, 12), { Jawa: 'mbah kakung', Sunda: 'aki' });       // Suparman -> Andi
+    assert.deepStrictEqual(daerah(idx, 2, 12), { Jawa: 'mbah putri', Sunda: 'nini' });
+    assert.deepStrictEqual(daerah(idx, 12, 1), { Jawa: 'putu', Sunda: 'incu' });             // Andi -> Suparman
+    assert.deepStrictEqual(daerah(idx, 1, 18), { Jawa: 'mbah buyut', Sunda: 'buyut' });      // Suparman -> Kenzo
+    assert.deepStrictEqual(daerah(idx, 18, 1), { Jawa: 'buyut', Sunda: 'buyut' });
+});
+test('istilah daerah: kakak/adik menurut usia', () => {
+    assert.deepStrictEqual(daerah(idx, 12, 13), { Jawa: 'mas (kangmas)', Sunda: 'lanceuk' }); // Andi (1994) -> Putri (1997)
+    assert.deepStrictEqual(daerah(idx, 6, 7), { Jawa: 'mbak (mbakyu)', Sunda: 'lanceuk' });  // Dewi -> Agus
+    assert.deepStrictEqual(daerah(idx, 13, 12), { Jawa: 'adhi', Sunda: 'adi' });
+});
+test('istilah daerah: pakdhe/paklik & ua/emang dibandingkan dengan orang tua yang menghubungkan', () => {
+    assert.deepStrictEqual(daerah(idx, 7, 12), { Jawa: 'paklik', Sunda: 'emang' });   // Agus (1972) lebih muda dari Budi (1966), ayah Andi
+    assert.deepStrictEqual(daerah(idx, 5, 15), { Jawa: 'pakdhe', Sunda: 'ua' });      // Budi lebih tua dari Agus, ayah Raka
+    assert.deepStrictEqual(daerah(idx, 6, 15), { Jawa: 'budhe', Sunda: 'ua' });       // Dewi (1969) lebih tua dari Agus
+    assert.deepStrictEqual(daerah(idx, 6, 12), { Jawa: 'bulik', Sunda: 'bibi' });     // Dewi lebih muda dari Budi
+    assert.deepStrictEqual(daerah(idx, 5, 14), { Jawa: 'pakdhe', Sunda: 'ua' });      // Budi lebih tua dari Dewi, IBU Nadia
+});
+test('istilah daerah: usia tidak diketahui -> "anak ke-", lalu kedua kemungkinan beserta catatan', () => {
+    const tanpaTahun = orang.map((p) => (p.id === 5 || p.id === 7 ? Object.assign({}, p, { tahun_lahir: null }) : p));
+    const ix2 = FG.buildIndex(tanpaTahun, nikah);
+    assert.deepStrictEqual(daerah(ix2, 7, 12), { Jawa: 'paklik', Sunda: 'emang' }, 'anak ke-3 lebih muda dari anak ke-1');
+    const tanpaUrutan = tanpaTahun.map((p) => (p.id === 5 || p.id === 7 ? Object.assign({}, p, { anak_ke: null }) : p));
+    const r = FG.describeRelation(FG.buildIndex(tanpaUrutan, nikah), 7, 12);
+    assert.strictEqual(r.term, 'paman');
+    assert.strictEqual(r.daerah[0].istilah, 'pakdhe / paklik');
+    assert.ok(/lebih tua dari ayah/.test(r.daerah[0].catatan), r.daerah[0].catatan);
+    assert.strictEqual(r.daerah[1].istilah, 'ua / emang');
+});
+test('istilah daerah: sepupu (Sunda: kapilanceuk/kapiadi), keponakan, cucu keponakan', () => {
+    assert.deepStrictEqual(daerah(idx, 12, 15), { Jawa: 'sedulur misanan', Sunda: 'dulur misan (kapilanceuk)' }); // ayah Andi lebih tua
+    assert.deepStrictEqual(daerah(idx, 15, 12), { Jawa: 'sedulur misanan', Sunda: 'dulur misan (kapiadi)' });
+    assert.deepStrictEqual(daerah(idx, 12, 7), { Jawa: 'ponakan (keponakan)', Sunda: 'alo' });
+    assert.deepStrictEqual(daerah(idx, 18, 6), { Sunda: 'incu ti gigir' }, 'tidak ada istilah Jawa yang tercatat: tidak ditampilkan');
+});
+test('istilah daerah: mertua/menantu (Jawa), dan tidak ada untuk anak angkat atau mantan', () => {
+    assert.deepStrictEqual(daerah(idx, 1, 9), { Jawa: 'maratuwa' });                 // Suparman -> Rina
+    assert.deepStrictEqual(daerah(idx, 9, 1), { Jawa: 'mantu (anak mantu)' });
+    const angkat = orang.map((p) => (p.id === 13 ? Object.assign({}, p, { hubungan_ayah: 'angkat' }) : p));
+    assert.deepStrictEqual(daerah(FG.buildIndex(angkat, nikah), 5, 13), {});
+    const cerai = nikah.map((m) => (m.id === 3 ? Object.assign({}, m, { status: 'cerai' }) : m));
+    assert.deepStrictEqual(daerah(FG.buildIndex(orang, cerai), 1, 9), {});
+});
+
 console.log('\n' + passed + ' tes lulus' + (process.exitCode ? ' — ADA YANG GAGAL' : ''));

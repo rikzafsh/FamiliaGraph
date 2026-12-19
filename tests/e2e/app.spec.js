@@ -126,6 +126,9 @@ test('cek hubungan: Andi dan Nadia adalah sepupu', async () => {
     await buka(page, '#/hubungan?a=12&b=14');
     await expect(page.locator('#rel-result .rel-term')).toHaveText('sepupu');
     await expect(page.locator('#rel-result .rel-sentence')).toHaveText('Andi Pratama adalah sepupu dari Nadia Kusuma.');
+    // sebutan daerah: ayah Andi (Budi, 1966) lebih tua dari ibu Nadia (Dewi, 1969)
+    await expect(page.locator('#rel-result .rel-daerah')).toContainText('sedulur misanan');
+    await expect(page.locator('#rel-result .rel-daerah')).toContainText('dulur misan (kapilanceuk)');
 });
 
 test('tambah anggota baru lewat formulir', async () => {

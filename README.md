@@ -107,6 +107,29 @@ Pembaruan ke fitur dokumen (skema v6) **tidak menghapus atau mengubah data apa p
 Disarankan tetap mengunduh ekspor JSON (atau ekspor phpMyAdmin) sebelum memperbarui, lalu menjalankan
 `php tools/selftest.php` di komputer yang sama (memakai database sementara, tidak menyentuh data Anda).
 
+## Sebutan dalam bahasa daerah
+
+Halaman **Hubungan** menampilkan sebutan dalam **bahasa Jawa** dan **bahasa Sunda** di bawah sebutan baku, misalnya
+*paman* → Jawa **paklik**, Sunda **emang**. Sebutan yang bergantung pada urutan usia ditentukan otomatis:
+
+| Hubungan | Jawa | Sunda |
+|---|---|---|
+| orang tua · kakek/nenek | bapak, ibu (simbok) · mbah kakung, mbah putri | bapa, indung · aki, nini |
+| leluhur/keturunan ke-3 s.d. ke-10 | buyut, canggah, wareng, udheg-udheg, gantung siwur, gropak senthe, debog bosok, galih asem | buyut, bao, janggawaréng, udeg-udeg, gantung siwur, bau sinduk |
+| cucu | putu | incu |
+| kakak · adik | mas/mbak · adhi | lanceuk · adi |
+| saudara orang tua yang lebih **tua** · lebih **muda** dari ayah/ibu penghubung | pakdhe/budhe · paklik/bulik | ua · emang/bibi |
+| saudara kakek/nenek | mbah dhe / mbah lik | aki/nini ti gigir |
+| keponakan · cucu keponakan | ponakan · – | alo · incu ti gigir |
+| sepupu · sepupu dua kali | sedulur misanan · sedulur mindhoan | dulur misan (kapilanceuk / kapiadi menurut usia orang tua) · – |
+| mertua · menantu | maratuwa · mantu | – |
+
+Urutan usia dibandingkan dari tahun lahir, lalu dari "anak ke-" bila sekandung. Bila keduanya tidak diketahui, kedua
+kemungkinan ditampilkan beserta penjelasannya. Hanya istilah yang tercatat di sumber (Bausastra Jawa, pancakaki Sunda)
+yang dipakai; untuk relasi tanpa istilah yang pasti (ditandai – di atas), sebutan daerah tidak ditampilkan.
+Sebutan daerah tidak dipakai untuk hubungan angkat/tiri maupun mantan pasangan. Penamaan dapat berbeda antardaerah;
+masukan dan bahasa daerah lain sangat diterima.
+
 ## Tanggal dan tempat
 
 Tanggal lahir dan wafat boleh **sebagian**: tahun saja, bulan + tahun, atau lengkap; masing-masing dengan tempat dan
@@ -203,3 +226,9 @@ bersihkan lewat tombol “Bersihkan…”.
 **Pengujian di server Anda:** `php tools/selftest.php` — membuat database SEMENTARA (nama `familiagraph_selftest_xxxx`),
 menguji migrasi dari skema lama beserta datanya dan semua endpoint API, lalu menghapus database sementara itu.
 Data Anda yang sebenarnya tidak disentuh.
+
+## Lisensi
+
+FamiliaGraph dirilis dengan [Lisensi MIT](LICENSE): bebas dipakai, diubah, dan dibagikan ulang (termasuk untuk
+keperluan komersial), asalkan pemberitahuan hak cipta dan lisensi tetap disertakan. Perangkat lunak ini diberikan
+"apa adanya", tanpa jaminan.

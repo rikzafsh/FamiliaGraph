@@ -52,6 +52,13 @@
     const BULAN_PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
     // "± 12 Maret 1966 di Bandung" dari tanggal sebagian (tahun / bulan+tahun / lengkap) dan tempat
+    // Sebutan dalam bahasa daerah di bawah sebutan baku, mis. "Jawa: pakdhe · Sunda: ua"
+    function regionalHtml(list) {
+        if (!list || !list.length) return '';
+        return `<div class="rel-daerah" aria-label="Sebutan dalam bahasa daerah">${list.map((d) => `<div><span class="muted">${esc(d.bahasa)}:</span>
+            <strong>${esc(d.istilah)}</strong>${d.catatan ? `<div class="muted small">${esc(d.catatan)}</div>` : ''}</div>`).join('')}</div>`;
+    }
+
     function eventText(p, ev) {
         const y = p['tahun_' + ev], b = p['bulan_' + ev], h = p['hari_' + ev], tempat = p['tempat_' + ev];
         let d = '';
@@ -679,7 +686,7 @@
             <div class="rel-line">${pbox(A)}
                 ${r.term ? `<span class="rel-arrow" aria-hidden="true">→</span><span class="rel-term">${esc(r.term)}</span><span class="rel-arrow" aria-hidden="true">→</span>` : '<span class="rel-arrow">⋯</span>'}
                 ${pbox(B)}</div>
-            <p class="rel-sentence">${esc(r.text)}</p></div>${meetingChartHtml(Number(a), Number(b))}`;
+            <p class="rel-sentence">${esc(r.text)}</p>${regionalHtml(r.daerah)}</div>${meetingChartHtml(Number(a), Number(b))}`;
         layoutConnectors($('.rel-tree-wrap', box)); // garis dihitung setelah kartu terpasang & terlihat
     }
 

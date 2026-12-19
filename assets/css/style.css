@@ -559,3 +559,7 @@ li.collapsed > .branch-toggle .chev { transform: rotate(-90deg); }
 .dok-list li.aktif { outline: 2px solid var(--brand, #1f6f5c); outline-offset: -2px; }
 .badge-peran { font-size: .72rem; padding: 1px 8px; border-radius: 999px; background: var(--chip, #eef3f0); color: var(--muted, #62736b); margin-left: 6px; }
 @media (max-width: 640px) { .dok-btn { max-width: 130px; } }
+
+/* ---------- Sebutan daerah di halaman Hubungan ---------- */
+.rel-daerah { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px; border-top: 1px dashed var(--line); padding-top: 10px; width: 100%; }
+.rel-daerah > div { text-align: center; max-width: 280px; }
