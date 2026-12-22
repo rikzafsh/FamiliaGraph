@@ -88,10 +88,19 @@ body:not(.is-pengelola) .pengelola-only { display: none !important; }
 /* ---------- Top bar ---------- */
 .topbar { background: var(--brand); color: var(--on-brand); position: sticky; top: 0; z-index: 50; box-shadow: var(--shadow); }
 :root[data-theme="dark"] .topbar { background: #14382c; color: #e7f0ea; }
+/* ===== Ikon SVG (sprite dari includes/icons.php, gaya garis Lucide) ===== */
+.ic { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.18em; }
+.icon-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.btn .ic { width: 16px; height: 16px; }
+.btn-sm .ic { width: 15px; height: 15px; }
+.modal-close .ic, .close .ic { width: 18px; height: 18px; }
+.tabs a .ico { display: inline-grid; }
+.tabs a .ico .ic { width: 18px; height: 18px; }
+
 .topbar-inner { max-width: 1560px; margin: 0 auto; padding: 0 18px; min-height: var(--topbar-h); display: flex; align-items: center; gap: 18px; }
 .brand { display: flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; font-weight: 700; font-size: 1.15rem; }
-.brand-mark { font-size: 1.4rem; }
-.brand-mark.big { font-size: 2.4rem; }
+.brand-mark { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: rgba(255, 255, 255, .14); }
+.brand-mark .ic { width: 20px; height: 20px; stroke-width: 2.2; }
 .tabs { display: flex; gap: 4px; margin-left: 6px; flex: 1; }
 .tabs a { color: inherit; text-decoration: none; padding: 8px 14px; border-radius: 999px; font-size: .94rem; display: flex; gap: 6px; align-items: center; opacity: .92; transition: background .15s; }
 .tabs a:hover { background: rgba(255, 255, 255, .16); }
@@ -99,12 +108,19 @@ body:not(.is-pengelola) .pengelola-only { display: none !important; }
 :root[data-theme="dark"] .tabs a[aria-current="page"] { background: var(--brand); color: var(--on-brand); }
 .topbar-actions { display: flex; align-items: center; gap: 8px; }
 .user-chip { display: flex; align-items: center; gap: 8px; font-size: .9rem; }
-.user-name { opacity: .9; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.user-name::before { content: "👤 "; }
+.user-name { opacity: .9; max-width: 150px; display: inline-flex; align-items: center; gap: 6px; }
+.user-name #user-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.logout-btn { display: inline-flex; align-items: center; gap: 6px; }
 .tabs { min-width: 0; }
-/* Lebar sedang: tab hanya ikon (nama tab tetap terbaca pembaca layar & muncul sebagai tooltip), tombol dipadatkan */
+/* Lebar sedang: nama aplikasi disembunyikan dulu, baru tab menjadi ikon saja
+   (nama tab tetap terbaca pembaca layar & muncul sebagai tooltip) */
+.tabs a .t-short { display: none; }
 @media (max-width: 1500px) { .logout-text { display: none; } .dok-btn { max-width: 190px; } .topbar-inner { gap: 12px; } }
 @media (min-width: 721px) and (max-width: 1560px) {
+    .brand-name { display: none; }
+    .tabs a { padding: 8px 11px; }
+}
+@media (min-width: 721px) and (max-width: 1380px) {
     .tabs a { padding: 8px 12px; }
     .tabs a .tab-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
@@ -133,10 +149,16 @@ body:not(.is-pengelola) .pengelola-only { display: none !important; }
 .btn-ghost { background: transparent; color: var(--danger); border-color: var(--line); }
 .btn-sm { padding: 6px 11px; font-size: .86rem; border-radius: 8px; }
 .icon-btn { background: transparent; border: 1px solid transparent; border-radius: 9px; width: 36px; height: 36px; display: inline-grid; place-items: center; cursor: pointer; color: inherit; font-size: 1.15rem; }
+.icon-btn .ic { width: 18px; height: 18px; }
+/* Tombol tema: tampilkan ikon tujuan (bulan saat terang, matahari saat gelap) */
+.theme-ico { display: inline-grid; }
+.theme-ico-light, :root[data-theme="dark"] .theme-ico-dark { display: none; }
+:root[data-theme="dark"] .theme-ico-light { display: inline-grid; }
 .icon-btn:hover { background: rgba(127, 127, 127, .16); }
 .tree-controls .icon-btn { border-color: var(--line); background: var(--surface); }
 .link { background: none; border: 0; padding: 0; color: inherit; cursor: pointer; text-align: left; font-weight: 600; }
 .link:hover { color: var(--brand); text-decoration: underline; }
+.link.small { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; font-weight: 600; }
 
 input[type=text], input[type=search], input[type=number], input[type=password], select, textarea {
     width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text);
@@ -178,7 +200,12 @@ main { flex: 1; width: 100%; max-width: 1240px; margin: 0 auto; padding: 22px 18
 .chip-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .quick-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 .onboard { display: grid; gap: 14px; text-align: center; padding: 34px 18px; }
-.onboard .big { font-size: 3rem; }
+.onboard .big { display: inline-grid; place-items: center; width: 64px; height: 64px; border-radius: 18px; background: var(--brand-soft); color: var(--brand); margin-bottom: 4px; }
+.onboard .big .ic { width: 32px; height: 32px; stroke-width: 1.8; }
+.lock-ic { display: inline-grid; place-items: center; width: 72px; height: 72px; border-radius: 20px; background: var(--brand-soft); color: var(--brand); margin-bottom: 8px; }
+.lock-ic .ic { width: 36px; height: 36px; stroke-width: 1.8; }
+.title-ic { display: inline-flex; vertical-align: -.12em; margin-right: 6px; }
+.title-ic.ok { color: var(--brand); }
 .onboard .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .checklist { margin: 0; padding-left: 1.1rem; }
 .checklist li { margin: 4px 0; }
@@ -203,6 +230,7 @@ main { flex: 1; width: 100%; max-width: 1240px; margin: 0 auto; padding: 22px 18
 .data-table { width: 100%; border-collapse: collapse; }
 .data-table th { text-align: left; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: var(--surface-2); padding: 10px 14px; }
 .data-table td { padding: 10px 14px; border-top: 1px solid var(--line); vertical-align: middle; }
+.data-table td[data-label="Tahun"] { white-space: nowrap; }
 .data-table tbody tr[data-action] { cursor: pointer; }
 .data-table tbody tr[data-action]:hover { background: var(--surface-2); }
 .cell-person { display: flex; align-items: center; gap: 10px; }
@@ -269,7 +297,8 @@ legend { font-weight: 700; font-size: .85rem; text-transform: uppercase; letter-
 .rel-line { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center; }
 .rel-person { display: grid; justify-items: center; gap: 4px; font-weight: 600; max-width: 150px; }
 .rel-term { background: var(--brand-soft); color: var(--brand); padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 1.05rem; }
-.rel-arrow { color: var(--muted); font-size: 1.4rem; }
+.rel-arrow { color: var(--muted); display: inline-grid; }
+.rel-arrow .ic { width: 22px; height: 22px; }
 .rel-sentence { font-size: 1.1rem; }
 
 /* ============================================================
@@ -326,11 +355,21 @@ legend { font-weight: 700; font-size: .85rem; text-transform: uppercase; letter-
 .tree ul.up > .wed { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); z-index: 2; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; font-size: .72rem; line-height: 18px; color: var(--muted); white-space: nowrap; }
 
 .couple { display: flex; align-items: center; gap: 0; }
-.marriage-mark { display: grid; justify-items: center; font-size: 1.1rem; font-weight: 700; color: var(--muted); padding: 0 6px; line-height: 1.1; }
+.marriage-mark { display: grid; justify-items: center; gap: 1px; font-weight: 700; color: var(--muted); padding: 0 6px; line-height: 1.1; }
+.marriage-mark .ic { width: 20px; height: 20px; stroke-width: 1.9; }
 .marriage-mark small { font-size: .68rem; }
 .branch-toggle { margin-top: 6px; position: relative; z-index: 2; border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 0 9px; height: 22px; font-size: .74rem; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
 .branch-toggle:hover { background: var(--brand-soft); color: var(--brand); }
-.branch-toggle .chev { display: inline-block; transition: transform .15s; }
+.branch-toggle .chev { display: inline-grid; transition: transform .15s; }
+.branch-toggle .chev .ic { width: 13px; height: 13px; stroke-width: 2.5; }
+.tree ul.up > .wed { display: inline-flex; align-items: center; gap: 4px; }
+.tree ul.up > .wed .ic { width: 13px; height: 13px; }
+.person-card .lnk .ic { width: 11px; height: 11px; stroke-width: 2.5; margin-right: 2px; vertical-align: -.1em; }
+.chip small .ic-tag { width: 12px; height: 12px; margin-right: 3px; vertical-align: -.15em; }
+.legend-ic { display: inline-flex; align-items: center; gap: 4px; }
+.legend-ic .ic { width: 15px; height: 15px; }
+.ic-inline { width: 13px; height: 13px; vertical-align: -.15em; }
+@media (prefers-reduced-motion: reduce) { .branch-toggle .chev { transition: none; } }
 li.collapsed > .branch-toggle .chev { transform: rotate(-90deg); }
 
 .person-card { width: 156px; min-height: 92px; border-radius: 14px; border: 2px solid var(--male); background: var(--male-soft); color: var(--text); padding: 9px 8px 8px; display: grid; justify-items: center; gap: 3px; cursor: pointer; text-align: center; box-shadow: var(--shadow); transition: transform .12s, box-shadow .12s; position: relative; }
@@ -357,15 +396,17 @@ li.collapsed > .branch-toggle .chev { transform: rotate(-90deg); }
     .brand-name { font-size: 1.05rem; }
     .topbar-actions { margin-left: auto; gap: 6px; }
     /* Ponsel: tombol akun tetap ada sebagai ikon (satu-satunya jalan ke jendela Akun) */
-    .user-name { font-size: 0; max-width: none; padding-left: 9px; padding-right: 9px; }
-    .user-name::before { content: "👤"; font-size: 1rem; }
+    .user-name { max-width: none; padding-left: 9px; padding-right: 9px; }
+    .user-name #user-name-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .tabs a .t-long { display: none; }
+    .tabs a .t-short { display: inline; }
     .brand-name { display: none; }
     .tabs a { min-width: 0; }
     .tabs a .tab-text { font-size: .68rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     /* Menu bawah ala aplikasi seluler */
     .tabs { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; background: var(--surface); border-top: 1px solid var(--line); z-index: 60; justify-content: space-around; padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px)); gap: 0; box-shadow: 0 -4px 16px rgba(0, 0, 0, .08); }
     .tabs a { flex-direction: column; gap: 0; padding: 6px 4px; font-size: .7rem; color: var(--muted); border-radius: 10px; flex: 1; text-align: center; }
-    .tabs a .ico { font-size: 1.25rem; }
+    .tabs a .ico .ic { width: 22px; height: 22px; }
     .tabs a:hover { background: var(--surface-2); }
     .tabs a[aria-current="page"], :root[data-theme="dark"] .tabs a[aria-current="page"] { background: var(--brand-soft); color: var(--brand); }
     .toolbar select, .field-inline select { min-width: 0; width: 100%; max-width: none; }
@@ -490,7 +531,8 @@ li.collapsed > .branch-toggle .chev { transform: rotate(-90deg); }
 .suc-item:hover { background: var(--surface-2); }
 .suc-item.first { border-color: var(--focus); background: color-mix(in srgb, var(--focus) 12%, var(--surface)); }
 .suc-rank { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--brand-soft); color: var(--brand); }
-.suc-item.first .suc-rank { background: var(--focus); color: #3a2a00; font-size: 1.1rem; }
+.suc-item.first .suc-rank { background: var(--focus); color: #3a2a00; }
+.suc-rank .ic { width: 18px; height: 18px; }
 .suc-main { flex: 1; min-width: 0; }
 .suc-name { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .suc-pos { flex: none; }
@@ -505,6 +547,10 @@ li.collapsed > .branch-toggle .chev { transform: rotate(-90deg); }
     .suk-grid { grid-template-columns: 1fr; }
     .suc-pos { display: none; }
     .tabs a { font-size: .66rem; }
+}
+@media (max-width: 380px) {
+    .tabs a { padding-left: 1px; padding-right: 1px; }
+    .tabs a .tab-text { letter-spacing: -.01em; }
 }
 
 /* ---------- Pernikahan bercerai, hubungan anak ---------- */
@@ -551,7 +597,8 @@ li.collapsed > .branch-toggle .chev { transform: rotate(-90deg); }
 .check.small { font-size: .85rem; margin-top: 4px; }
 
 /* ---------- Dokumen ---------- */
-.dok-btn { max-width: 220px; display: inline-flex; align-items: center; gap: 4px; }
+.dok-btn { max-width: 220px; display: inline-flex; align-items: center; gap: 6px; }
+.dok-btn .ic-sm { width: 14px; height: 14px; opacity: .75; }
 .dok-btn .dok-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dok-current { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
 .dok-current h3 { margin: 0 0 2px; font-size: 1.1rem; }

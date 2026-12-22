@@ -16,7 +16,7 @@ Paket ini hanya berisi berkas yang BARU atau BERUBAH. `config.php` Anda tidak ik
    C:\xampp\php\php.exe tools\selftest.php
    ```
    Hasil yang diharapkan: baris terakhir `... lulus, 0 gagal`. Jika ada `[GAGAL]`, kirimkan seluruh keluarannya.
-5. Menu baru untuk admin: tombol **🕘 Riwayat** di bar atas (riwayat, Urungkan, cadangan, impor).
+5. Menu baru untuk admin: tab **Riwayat** di bar atas (riwayat, Urungkan, cadangan, impor).
 
 ## Jika ada masalah
 - Kolom baru tidak mengganggu versi lama: Anda dapat mengembalikan berkas lama dan data tetap utuh.

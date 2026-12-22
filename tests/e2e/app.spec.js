@@ -381,6 +381,22 @@ test('akun: hapus admin kedua', async () => {
     await expect(page.locator('#akun-list [data-action="akun-hapus"]')).toHaveCount(0);
 });
 
+test('ikon: semua SVG menunjuk simbol yang ada dan tidak ada emoji di antarmuka', async () => {
+    for (const r of ['beranda', 'silsilah', 'anggota', 'pernikahan', 'suksesi', 'riwayat']) {
+        await page.evaluate((h) => { location.hash = '#/' + h; }, r);
+        await page.waitForTimeout(300);
+        const hasil = await page.evaluate(() => {
+            const hilang = [...document.querySelectorAll('svg use')]
+                .map((u) => u.getAttribute('href'))
+                .filter((h) => !document.querySelector(h));
+            const emoji = (document.body.innerText.match(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}]/gu) || []);
+            return { hilang, emoji };
+        });
+        expect(hasil.hilang, `ikon tanpa simbol di #/${r}`).toEqual([]);
+        expect(hasil.emoji, `emoji di #/${r}`).toEqual([]);
+    }
+});
+
 test('tidak ada galat JavaScript maupun pelanggaran Content-Security-Policy', async () => {
     expect(masalah, masalah.join('\n')).toEqual([]);
 });

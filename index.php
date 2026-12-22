@@ -37,41 +37,42 @@ function asset(string $path): string
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title><?= h(APP_NAME) ?> — Silsilah Keluarga</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8C%B3%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="<?= h(FG_FAVICON) ?>">
 <!-- Tema diterapkan sebelum halaman tampil agar tidak berkedip (berkas terpisah: CSP tidak mengizinkan skrip inline) -->
 <script src="<?= asset('assets/js/theme.js') ?>"></script>
 <link rel="stylesheet" href="<?= asset('assets/css/style.css') ?>">
 </head>
 <body>
+<?= fgIconSprite() ?>
 <a class="skip-link" href="#main">Lewati ke konten utama</a>
 
 <header class="topbar">
     <div class="topbar-inner">
         <a class="brand" href="#/beranda" aria-label="<?= h(APP_NAME) ?> — beranda">
-            <span class="brand-mark" aria-hidden="true">🌳</span>
+            <span class="brand-mark"><?= icon('logo') ?></span>
             <span class="brand-name"><?= h(APP_NAME) ?></span>
         </a>
 
         <nav class="tabs" aria-label="Menu utama">
-            <a href="#/beranda" data-route="beranda" title="Beranda"><span class="ico" aria-hidden="true">🏠</span><span class="tab-text">Beranda</span></a>
-            <a href="#/silsilah" data-route="silsilah" title="Silsilah"><span class="ico" aria-hidden="true">🌳</span><span class="tab-text">Silsilah</span></a>
-            <a href="#/anggota" data-route="anggota" title="Anggota"><span class="ico" aria-hidden="true">👥</span><span class="tab-text">Anggota</span></a>
-            <a href="#/pernikahan" data-route="pernikahan" title="Pernikahan"><span class="ico" aria-hidden="true">💍</span><span class="tab-text">Pernikahan</span></a>
-            <a href="#/hubungan" data-route="hubungan" title="Hubungan"><span class="ico" aria-hidden="true">🔗</span><span class="tab-text">Hubungan</span></a>
-            <a href="#/suksesi" data-route="suksesi" title="Suksesi"><span class="ico" aria-hidden="true">👑</span><span class="tab-text">Suksesi</span></a>
-            <a href="#/riwayat" data-route="riwayat" title="Riwayat, ekspor &amp; impor" class="login-only"><span class="ico" aria-hidden="true">🕘</span><span class="tab-text">Riwayat</span></a>
+            <a href="#/beranda" data-route="beranda" title="Beranda"><span class="ico"><?= icon('home') ?></span><span class="tab-text">Beranda</span></a>
+            <a href="#/silsilah" data-route="silsilah" title="Silsilah"><span class="ico"><?= icon('tree') ?></span><span class="tab-text">Silsilah</span></a>
+            <a href="#/anggota" data-route="anggota" title="Anggota"><span class="ico"><?= icon('users') ?></span><span class="tab-text">Anggota</span></a>
+            <a href="#/pernikahan" data-route="pernikahan" title="Pernikahan"><span class="ico"><?= icon('rings') ?></span><span class="tab-text"><span class="t-long">Pernikahan</span><span class="t-short">Nikah</span></span></a>
+            <a href="#/hubungan" data-route="hubungan" title="Hubungan"><span class="ico"><?= icon('link') ?></span><span class="tab-text"><span class="t-long">Hubungan</span><span class="t-short">Relasi</span></span></a>
+            <a href="#/suksesi" data-route="suksesi" title="Suksesi"><span class="ico"><?= icon('crown') ?></span><span class="tab-text">Suksesi</span></a>
+            <a href="#/riwayat" data-route="riwayat" title="Riwayat, ekspor &amp; impor" class="login-only"><span class="ico"><?= icon('history') ?></span><span class="tab-text">Riwayat</span></a>
         </nav>
 
         <div class="topbar-actions">
             <button type="button" class="icon-btn" data-action="toggle-theme" aria-label="Ganti tema terang/gelap" title="Ganti tema">
-                <span class="theme-ico" aria-hidden="true">🌓</span>
+                <span class="theme-ico theme-ico-dark"><?= icon('moon') ?></span><span class="theme-ico theme-ico-light"><?= icon('sun') ?></span>
             </button>
             <button type="button" class="btn btn-light btn-sm guest-only" data-action="open-login">Masuk</button>
             <button type="button" class="btn btn-light btn-sm dok-btn login-only" id="dok-btn" data-action="open-dokumen"
-                    title="Pilih atau kelola dokumen silsilah" aria-haspopup="dialog">📁 <span class="dok-name" id="dok-name">Dokumen</span> ▾</button>
+                    title="Pilih atau kelola dokumen silsilah" aria-haspopup="dialog"><?= icon('folder') ?><span class="dok-name" id="dok-name">Dokumen</span><?= icon('chevron', 'ic-sm') ?></button>
             <div class="user-chip login-only">
-                <button type="button" class="btn btn-light btn-sm user-name" id="user-name" data-action="open-akun" title="Akun &amp; kata sandi" aria-label="Akun dan kata sandi"></button>
-                <button type="button" class="btn btn-light btn-sm logout-btn" data-action="logout" title="Keluar" aria-label="Keluar"><span aria-hidden="true">⏻</span><span class="logout-text"> Keluar</span></button>
+                <button type="button" class="btn btn-light btn-sm user-name" id="user-name" data-action="open-akun" title="Akun &amp; kata sandi" aria-label="Akun dan kata sandi"><?= icon('user') ?><span id="user-name-text"></span></button>
+                <button type="button" class="btn btn-light btn-sm logout-btn" data-action="logout" title="Keluar" aria-label="Keluar"><?= icon('logout') ?><span class="logout-text">Keluar</span></button>
             </div>
         </div>
     </div>
@@ -115,14 +116,14 @@ function asset(string $path): string
 
         <div class="tree-shell">
             <div class="tree-controls" role="group" aria-label="Kontrol bagan">
-                <button type="button" class="icon-btn" data-action="zoom-out" aria-label="Perkecil" title="Perkecil">−</button>
+                <button type="button" class="icon-btn" data-action="zoom-out" aria-label="Perkecil" title="Perkecil"><?= icon('minus') ?></button>
                 <span id="zoom-label" class="zoom-label" aria-live="polite">100%</span>
-                <button type="button" class="icon-btn" data-action="zoom-in" aria-label="Perbesar" title="Perbesar">+</button>
-                <button type="button" class="icon-btn" data-action="zoom-fit" aria-label="Sesuaikan ke layar" title="Sesuaikan ke layar">⤢</button>
+                <button type="button" class="icon-btn" data-action="zoom-in" aria-label="Perbesar" title="Perbesar"><?= icon('plus') ?></button>
+                <button type="button" class="icon-btn" data-action="zoom-fit" aria-label="Sesuaikan ke layar" title="Sesuaikan ke layar"><?= icon('fit') ?></button>
                 <span class="sep" aria-hidden="true"></span>
-                <button type="button" class="icon-btn" data-action="tree-expand" aria-label="Buka semua cabang" title="Buka semua cabang">⊞</button>
-                <button type="button" class="icon-btn" data-action="tree-collapse" aria-label="Ringkas cabang" title="Ringkas cabang">⊟</button>
-                <button type="button" class="icon-btn" data-action="tree-print" aria-label="Cetak bagan" title="Cetak bagan">🖨</button>
+                <button type="button" class="icon-btn" data-action="tree-expand" aria-label="Buka semua cabang" title="Buka semua cabang"><?= icon('expand') ?></button>
+                <button type="button" class="icon-btn" data-action="tree-collapse" aria-label="Ringkas cabang" title="Ringkas cabang"><?= icon('collapse') ?></button>
+                <button type="button" class="icon-btn" data-action="tree-print" aria-label="Cetak bagan" title="Cetak bagan"><?= icon('printer') ?></button>
             </div>
 
             <div id="tree-viewport" class="tree-viewport" tabindex="0" aria-label="Bagan silsilah. Tarik untuk menggeser, Ctrl+scroll untuk zoom.">
@@ -133,8 +134,8 @@ function asset(string $path): string
                 <span><i class="dot dot-L"></i>Laki-laki</span>
                 <span><i class="dot dot-P"></i>Perempuan</span>
                 <span><i class="dot dot-dec"></i>Sudah wafat</span>
-                <span>⚭ = menikah (tahun)</span>
-                <span class="hide-mobile">Tarik untuk menggeser · Ctrl+scroll untuk zoom · Klik kartu untuk detail · Garis putus-putus oranye = orang yang sama di keluarga lain (klik ↗ untuk melompat)</span>
+                <span class="legend-ic"><?= icon('rings') ?> menikah (tahun)</span><span class="legend-ic"><?= icon('rings-broken') ?> bercerai</span>
+                <span class="hide-mobile">Tarik untuk menggeser · Ctrl+scroll untuk zoom · Klik kartu untuk detail · Garis putus-putus oranye = orang yang sama di keluarga lain (klik <?= icon('jump', 'ic-inline') ?> untuk melompat)</span>
             </div>
         </div>
     </section>
@@ -220,7 +221,7 @@ function asset(string $path): string
                 <span>Orang pertama</span>
                 <select id="rel-a"></select>
             </label>
-            <button type="button" class="icon-btn swap" data-action="rel-swap" aria-label="Tukar kedua orang" title="Tukar">⇄</button>
+            <button type="button" class="icon-btn swap" data-action="rel-swap" aria-label="Tukar kedua orang" title="Tukar"><?= icon('swap') ?></button>
             <label class="field">
                 <span>Orang kedua</span>
                 <select id="rel-b"></select>
@@ -272,16 +273,16 @@ function asset(string $path): string
                 <h2>Ekspor &amp; impor dokumen ini</h2>
                 <p class="muted small">Ekspor hanya berisi dokumen <strong class="dok-label"></strong>. Berkas JSON dapat diimpor kembali ke dokumen mana pun; GEDCOM untuk aplikasi silsilah lain.</p>
                 <div class="quick-actions" style="margin-top:6px">
-                    <a class="btn btn-light" data-export="json" href="api/export.php?format=json">⬇ Ekspor JSON</a>
-                    <a class="btn btn-light" data-export="gedcom" href="api/export.php?format=gedcom" title="Untuk dibuka di aplikasi silsilah lain: MyHeritage, FamilySearch, Gramps, Ancestry, dll.">⬇ GEDCOM (.ged)</a>
-                    <a class="btn btn-light" data-export="csv" href="api/export.php?format=csv" title="Daftar anggota untuk Excel / Google Sheets">⬇ CSV</a>
-                    <button type="button" class="btn btn-primary admin-only" data-action="open-import">⬆ Impor dari berkas…</button>
+                    <a class="btn btn-light" data-export="json" href="api/export.php?format=json"><?= icon('download') ?>Ekspor JSON</a>
+                    <a class="btn btn-light" data-export="gedcom" href="api/export.php?format=gedcom" title="Untuk dibuka di aplikasi silsilah lain: MyHeritage, FamilySearch, Gramps, Ancestry, dll."><?= icon('download') ?>GEDCOM (.ged)</a>
+                    <a class="btn btn-light" data-export="csv" href="api/export.php?format=csv" title="Daftar anggota untuk Excel / Google Sheets"><?= icon('download') ?>CSV</a>
+                    <button type="button" class="btn btn-primary admin-only" data-action="open-import"><?= icon('upload') ?>Impor dari berkas…</button>
                 </div>
               <div class="pengelola-only">
                 <h3 class="suc-h">Cadangan seluruh database di server</h3>
                 <p class="muted small" style="margin-top:0">Berisi <strong>semua dokumen</strong> milik semua akun, sehingga hanya terlihat oleh pengelola akun.
                     Cadangan otomatis dibuat sebelum database diperbarui, sebelum mengganti isi dokumen lewat impor, dan sebelum menghapus dokumen.</p>
-                <div class="quick-actions"><button type="button" class="btn btn-light" data-action="backup-create">💾 Buat cadangan sekarang</button></div>
+                <div class="quick-actions"><button type="button" class="btn btn-light" data-action="backup-create"><?= icon('backup') ?>Buat cadangan sekarang</button></div>
                 <div id="backup-exposed" class="banner banner-error" role="alert" hidden>
                     <span><strong>Folder cadangan dapat dibuka dari internet.</strong>
                     Server Anda tidak membaca berkas <code>.htaccess</code> (umumnya Nginx), sehingga siapa pun yang
@@ -321,7 +322,7 @@ function asset(string $path): string
     <div class="modal-box modal-lg">
         <div class="modal-header">
             <h2 id="modal-orang-title">Tambah anggota</h2>
-            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup"><?= icon('x') ?></button>
         </div>
         <form id="form-orang" novalidate>
             <div class="modal-body">
@@ -429,7 +430,7 @@ function asset(string $path): string
     <div class="modal-box">
         <div class="modal-header">
             <h2 id="modal-pernikahan-title">Tambah pernikahan</h2>
-            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup"><?= icon('x') ?></button>
         </div>
         <form id="form-pernikahan" novalidate>
             <div class="modal-body">
@@ -463,7 +464,7 @@ function asset(string $path): string
     <div class="modal-box">
         <div class="modal-header">
             <h2 id="relatif-title">Tambah ayah</h2>
-            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup"><?= icon('x') ?></button>
         </div>
         <form id="form-relatif" novalidate>
             <div class="modal-body">
@@ -529,7 +530,7 @@ function asset(string $path): string
     <div class="modal-box modal-lg">
         <div class="modal-header">
             <h2 id="impor-title">Impor data</h2>
-            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup"><?= icon('x') ?></button>
         </div>
         <form id="form-impor" novalidate>
             <div class="modal-body">
@@ -562,7 +563,7 @@ function asset(string $path): string
     <div class="modal-box modal-lg">
         <div class="modal-header">
             <h2 id="riwayat-title">Rincian perubahan</h2>
-            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup"><?= icon('x') ?></button>
         </div>
         <div class="modal-body" id="riwayat-detail"></div>
     </div>
@@ -573,7 +574,7 @@ function asset(string $path): string
     <div class="modal-box modal-lg">
         <div class="modal-header">
             <h2 id="detail-title">Detail</h2>
-            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup"><?= icon('x') ?></button>
         </div>
         <div class="modal-body" id="detail-content"></div>
         <div class="modal-footer" id="detail-actions"></div>
@@ -585,7 +586,7 @@ function asset(string $path): string
     <div class="modal-box modal-sm">
         <div class="modal-header">
             <h2 id="login-title">Masuk</h2>
-            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup"><?= icon('x') ?></button>
         </div>
         <form id="form-login" novalidate>
             <div class="modal-body">
@@ -609,7 +610,7 @@ function asset(string $path): string
     <div class="modal-box">
         <div class="modal-header">
             <h2 id="akun-title">Akun</h2>
-            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup"><?= icon('x') ?></button>
         </div>
         <div class="modal-body">
             <h3 class="suc-h" style="margin-top:0">Ganti kata sandi</h3>
@@ -660,7 +661,7 @@ function asset(string $path): string
     <div class="modal-box modal-sm">
         <div class="modal-header">
             <h2 id="akun-aksi-title">Akun</h2>
-            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup"><?= icon('x') ?></button>
         </div>
         <form id="form-akun-aksi" novalidate>
             <div class="modal-body">
@@ -688,7 +689,7 @@ function asset(string $path): string
     <div class="modal-box">
         <div class="modal-header">
             <h2 id="dokumen-title">Dokumen silsilah</h2>
-            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup"><?= icon('x') ?></button>
         </div>
         <div class="modal-body">
             <div class="dok-current" id="dok-current"></div>
@@ -705,7 +706,7 @@ function asset(string $path): string
     <div class="modal-box modal-sm">
         <div class="modal-header">
             <h2 id="dok-form-title">Dokumen baru</h2>
-            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup"><?= icon('x') ?></button>
         </div>
         <form id="form-dok" novalidate>
             <div class="modal-body">
@@ -729,7 +730,7 @@ function asset(string $path): string
     <div class="modal-box">
         <div class="modal-header">
             <h2 id="dok-bagikan-title">Bagikan dokumen</h2>
-            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup"><?= icon('x') ?></button>
         </div>
         <div class="modal-body">
             <p class="muted small" style="margin-top:0"><strong>Editor</strong> dapat menambah dan mengubah data; <strong>pembaca</strong> hanya dapat melihat dan mengekspor.
@@ -753,7 +754,7 @@ function asset(string $path): string
     <div class="modal-box modal-sm">
         <div class="modal-header">
             <h2 id="dok-hapus-title">Hapus dokumen</h2>
-            <button type="button" class="icon-btn" data-close aria-label="Tutup">&times;</button>
+            <button type="button" class="icon-btn" data-close aria-label="Tutup"><?= icon('x') ?></button>
         </div>
         <form id="form-dok-hapus" novalidate>
             <div class="modal-body">
@@ -787,7 +788,7 @@ function asset(string $path): string
 <!-- ==================== LAYAR TERKUNCI (jika PUBLIC_READ = false) ==================== -->
 <div class="lock-screen" id="nodoc-screen" hidden>
     <div class="card lock-card">
-        <div class="brand-mark big" aria-hidden="true">📁</div>
+        <div class="lock-ic"><?= icon('folder') ?></div>
         <h2>Belum ada dokumen silsilah</h2>
         <p class="muted">Satu dokumen berisi satu silsilah keluarga. Buat dokumen pertama Anda, atau minta pemilik dokumen lain untuk membagikannya kepada akun Anda.</p>
         <button type="button" class="btn btn-primary" data-action="open-dokumen-baru">+ Buat dokumen</button>
@@ -796,7 +797,7 @@ function asset(string $path): string
 
 <div class="lock-screen" id="lock-screen" hidden>
     <div class="card lock-card">
-        <div class="brand-mark big" aria-hidden="true">🔒</div>
+        <div class="lock-ic"><?= icon('lock') ?></div>
         <h2>Silsilah ini bersifat pribadi</h2>
         <p class="muted">Silakan masuk untuk melihat silsilah keluarga.</p>
         <button type="button" class="btn btn-primary" data-action="open-login">Masuk</button>

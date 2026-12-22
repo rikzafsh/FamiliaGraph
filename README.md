@@ -1,4 +1,4 @@
-# 🌳 FamiliaGraph
+# FamiliaGraph
 
 [![CI](https://github.com/rikzafsh/FamiliaGraph/actions/workflows/ci.yml/badge.svg)](https://github.com/rikzafsh/FamiliaGraph/actions/workflows/ci.yml)
 
@@ -74,7 +74,7 @@ uploads/           foto anggota (harus dapat ditulis server)
 ## Dokumen: beberapa silsilah terpisah
 
 Satu **dokumen** berisi satu silsilah. Data antar-dokumen tidak pernah tercampur: orang tua, pasangan, riwayat,
-dan impor selalu berada di dalam dokumen yang sama. Tombol **📁 nama dokumen** di bar atas dipakai untuk berpindah
+dan impor selalu berada di dalam dokumen yang sama. Tombol **nama dokumen** (ikon map) di bar atas dipakai untuk berpindah
 dokumen, membuat dokumen baru (kosong atau berisi contoh keluarga), dan mengelolanya.
 
 | Peran | Dapat melakukan |
@@ -86,7 +86,7 @@ dokumen, membuat dokumen baru (kosong atau berisi contoh keluarga), dan mengelol
 - **Berbagi:** pemilik membagikan dokumen ke akun lain lewat nama penggunanya. Pengunjung yang belum masuk tidak dapat
   membuka dokumen apa pun.
 - **Ekspor per dokumen:** JSON (dapat diimpor kembali ke dokumen mana pun), GEDCOM, dan CSV, dari jendela dokumen atau
-  menu 🕘 Riwayat. Nama berkas mengikuti nama dokumen.
+  menu **Riwayat**. Nama berkas mengikuti nama dokumen.
 - **Menghapus dokumen** meminta Anda mengetik nama dokumen dan kata sandi, lalu membuat cadangan seluruh database lebih
   dulu. Dokumen yang terhapus dapat dipulihkan dengan mengimpor cadangan itu (pilih dokumennya) ke dokumen baru.
 - **Pengelola akun** (akun pertama, dan akun lain yang ditandai) dapat menambah, mengatur ulang sandi, dan menghapus
@@ -142,9 +142,9 @@ tidak pernah memuat tanggal & bulan lahir orang yang masih hidup, alamat, maupun
 ## Pindah dari/ke aplikasi silsilah lain (GEDCOM)
 
 **GEDCOM** adalah format standar yang dipahami hampir semua aplikasi silsilah (MyHeritage, FamilySearch, Ancestry,
-Gramps, RootsMagic, dll.). Keduanya ada di menu 🕘 Riwayat:
-- **⬇ Unduh GEDCOM (.ged)**: semua anggota dan pernikahan dalam GEDCOM 5.5.1 (UTF-8).
-- **⬆ Impor dari berkas…**: pilih berkas `.ged`. Isinya dipratinjau dulu (jumlah orang, yang tampak sudah ada, dan
+Gramps, RootsMagic, dll.). Keduanya ada di menu **Riwayat**:
+- **Unduh GEDCOM (.ged)**: semua anggota dan pernikahan dalam GEDCOM 5.5.1 (UTF-8).
+- **Impor dari berkas…**: pilih berkas `.ged`. Isinya dipratinjau dulu (jumlah orang, yang tampak sudah ada, dan
   catatan konversi), lalu diimpor dengan cara yang sama seperti cadangan JSON: mode *tambah* (bisa diurungkan) atau *ganti*.
 
 Yang perlu diketahui:
@@ -159,7 +159,7 @@ Yang perlu diketahui:
 
 ## Akun
 
-Klik 👤 nama pengguna di bar atas untuk membuka jendela **Akun**:
+Klik nama pengguna di bar atas untuk membuka jendela **Akun**:
 - **Ganti kata sandi** (perlu kata sandi lama). Perangkat lain yang memakai akun itu otomatis keluar.
 - **Keluarkan perangkat lain**, mis. bila lupa keluar di komputer bersama.
 - Khusus **pengelola akun**: **tambah akun**, **atur ulang sandi**, atau **hapus** akun lain. Ketiganya meminta kata sandi
@@ -187,7 +187,7 @@ Kata sandi minimal 8 karakter dan tidak boleh mudah ditebak. Hak atas data diatu
   ```
 
   Lebih aman lagi: simpan cadangan di luar folder web dengan `define('BACKUP_DIR', '/path/di/luar/web/');` di `config.local.php`.
-  Menu 🕘 Riwayat menampilkan peringatan merah bila folder cadangan ternyata dapat dibuka dari browser.
+  Menu **Riwayat** menampilkan peringatan merah bila folder cadangan ternyata dapat dibuka dari browser.
 
 ## Pemecahan masalah
 
@@ -211,7 +211,7 @@ Kata sandi minimal 8 karakter dan tidak boleh mudah ditebak. Hak atas data diatu
 Data lama otomatis bernilai `kandung` (hubungan anak) dan `menikah` (status pernikahan). Perintah manual:
 `php tools/migrate.php --cek` (lihat status), `php tools/migrate.php` (terapkan), `php tools/migrate.php --cadangan`.
 
-**Riwayat & Urungkan** (tombol 🕘 Riwayat, khusus admin): semua perubahan dicatat; satu aksi (mis. tambah pasangan + tautkan anak)
+**Riwayat & Urungkan** (tab **Riwayat**, khusus admin): semua perubahan dicatat; satu aksi (mis. tambah pasangan + tautkan anak)
 menjadi satu kelompok yang diurungkan sekaligus. Urungkan hanya berjalan bila data masih sama seperti setelah perubahan itu,
 sehingga tidak menimpa pekerjaan yang lebih baru. Berkas foto tidak dihapus saat orang dihapus/diganti agar bisa diurungkan;
 bersihkan lewat tombol “Bersihkan…”.
@@ -232,3 +232,9 @@ Data Anda yang sebenarnya tidak disentuh.
 FamiliaGraph dirilis dengan [Lisensi MIT](LICENSE): bebas dipakai, diubah, dan dibagikan ulang (termasuk untuk
 keperluan komersial), asalkan pemberitahuan hak cipta dan lisensi tetap disertakan. Perangkat lunak ini diberikan
 "apa adanya", tanpa jaminan.
+
+Ikon antarmuka berasal dari [Lucide](https://lucide.dev) (lisensi ISC), ditambah beberapa ikon buatan sendiri
+(logo, cincin menikah/bercerai). Rinciannya ada di [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Semua ikon
+disimpan sebagai satu *sprite* SVG di `includes/icons.php`, jadi tidak ada berkas atau CDN tambahan. Untuk menambah
+ikon: `npm install lucide-static`, tambahkan namanya di `tools/build-icons.php`, lalu jalankan
+`php tools/build-icons.php node_modules/lucide-static`.

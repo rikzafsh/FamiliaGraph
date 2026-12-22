@@ -136,7 +136,7 @@ $token = csrfToken();
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pasang <?= h(APP_NAME) ?></title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8C%B3%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="<?= h(FG_FAVICON) ?>">
 <style>
     :root { --brand:#1f6f5c; --brand-d:#165244; --bg:#f3f6f4; --card:#fff; --text:#1f2d27; --muted:#62736b; --line:#dbe3df; --bad:#b3372c; --good:#1f7a4d; }
     * { box-sizing: border-box; }
@@ -148,7 +148,11 @@ $token = csrfToken();
     h2 { margin:0 0 12px; font-size:1.1rem; }
     ul.checks { list-style:none; padding:0; margin:0; }
     ul.checks li { display:flex; gap:10px; padding:6px 0; font-size:.95rem; }
-    .ok { color:var(--good); font-weight:700; } .no { color:var(--bad); font-weight:700; }
+    .ok { color:var(--good); } .no { color:var(--bad); }
+    .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+    .ic { width:1.15em; height:1.15em; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; vertical-align:-0.2em; }
+    .ok .ic, .no .ic { stroke-width:2.6; margin-top:.15em; }
+    .brand .ic { width:1.3em; height:1.3em; }
     .hint { color:var(--muted); font-size:.85rem; display:block; }
     label { display:block; font-weight:600; margin:14px 0 4px; font-size:.93rem; }
     input[type=text], input[type=password] { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font-size:1rem; background:#fff; color:var(--text); }
@@ -167,8 +171,9 @@ $token = csrfToken();
 </style>
 </head>
 <body>
+<?= fgIconSprite() ?>
 <div class="wrap">
-    <div class="brand"><span aria-hidden="true">🌳</span> <?= h(APP_NAME) ?></div>
+    <div class="brand"><?= icon('logo') ?> <?= h(APP_NAME) ?></div>
     <p class="sub">Pemasangan awal — hanya perlu satu kali.</p>
 
 <?php if ($done): ?>
@@ -176,7 +181,7 @@ $token = csrfToken();
         <div class="alert okk"><strong>Pemasangan berhasil!</strong>
             Akun <code><?= h($username) ?></code> sudah dibuat<?= $seeded ? ' dan contoh keluarga telah dimuat' : '' ?>.</div>
         <p>Silakan buka aplikasi, lalu masuk dengan akun tersebut untuk mulai menambah anggota keluarga.</p>
-        <a class="btn" href="index.php">Buka <?= h(APP_NAME) ?> →</a>
+        <a class="btn" href="index.php">Buka <?= h(APP_NAME) ?></a>
     </div>
 
 <?php elseif ($installed): ?>
@@ -185,7 +190,7 @@ $token = csrfToken();
         <p>FamiliaGraph sudah dipasang dan memiliki akun admin, sehingga halaman ini dikunci demi keamanan.</p>
         <p class="hint">Lupa kata sandi? Jalankan perintah ini dari terminal di folder aplikasi:<br>
             <code>php tools/reset_password.php admin KataSandiBaru123</code></p>
-        <a class="btn" href="index.php">Buka aplikasi →</a>
+        <a class="btn" href="index.php">Buka aplikasi</a>
     </div>
 
 <?php else: ?>
@@ -194,7 +199,7 @@ $token = csrfToken();
         <ul class="checks">
         <?php foreach ($checks as $c): ?>
             <li>
-                <span class="<?= $c[1] ? 'ok' : 'no' ?>"><?= $c[1] ? '✓' : '✗' ?></span>
+                <span class="<?= $c[1] ? 'ok' : 'no' ?>"><?= icon($c[1] ? 'check' : 'x') ?><span class="sr-only"><?= $c[1] ? 'lulus' : 'belum' ?></span></span>
                 <span><?= h($c[0]) ?><?php if (!$c[1] && is_array($c[2])): ?>
                     <span class="hint"><strong><?= h($c[2][0]) ?></strong></span>
                     <ol class="steps"><?php foreach (array_slice($c[2], 1) as $step): ?><li><?= h($step) ?></li><?php endforeach; ?></ol>
@@ -237,7 +242,7 @@ $token = csrfToken();
         </label>
 
         <button type="submit" <?= $allOk ? '' : 'disabled title="Perbaiki pemeriksaan sistem terlebih dahulu"' ?>>Pasang sekarang</button>
-        <?php if (!$allOk): ?><p class="hint">Perbaiki item bertanda ✗ di atas, lalu muat ulang halaman.</p><?php endif; ?>
+        <?php if (!$allOk): ?><p class="hint">Perbaiki item bertanda silang merah di atas, lalu muat ulang halaman.</p><?php endif; ?>
     </form>
 <?php endif; ?>
 </div>

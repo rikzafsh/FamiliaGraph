@@ -29,6 +29,8 @@
     /* ---------------- Utilitas ---------------- */
     const $ = (sel, el) => (el || document).querySelector(sel);
     const $$ = (sel, el) => Array.from((el || document).querySelectorAll(sel));
+    // Ikon SVG dari sprite di index.php (includes/icons.php). Dekoratif: teks/aria-label ada di elemen induknya.
+    const ic = (name, cls) => `<svg class="ic${cls ? ' ' + cls : ''}" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`;
     const esc = (v) => (v === null || v === undefined ? '' : String(v).replace(/[&<>"']/g, (m) => (
         { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
     const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
@@ -142,7 +144,7 @@
         b.toggle('is-admin', isAdmin());
         b.toggle('is-owner', isOwner());
         b.toggle('is-pengelola', S.auth.logged_in && S.auth.pengelola);
-        $('#user-name').textContent = S.auth.username || '';
+        $('#user-name-text').textContent = S.auth.username || '';
         $('#dok-name').textContent = S.dok ? S.dok.nama : 'Dokumen';
         $('#dok-btn').title = S.dok ? `Dokumen: ${S.dok.nama} (${PERAN_LABEL[S.dok.peran] || ''}) — klik untuk berpindah atau mengelola` : 'Pilih atau buat dokumen';
         $$('.dok-label').forEach((el) => { el.textContent = S.dok ? S.dok.nama : ''; });
@@ -330,7 +332,7 @@
         if (idx.people.size === 0) {
             box.innerHTML = isAdmin() ? `
                 <div class="card onboard">
-                    <div class="big" aria-hidden="true">🌱</div>
+                    <div class="big">${ic('sprout')}</div>
                     <h1>Selamat datang di ${esc($('.brand-name').textContent)}</h1>
                     <p class="muted">Belum ada anggota keluarga. Mulailah dari diri Anda atau leluhur tertua yang Anda ketahui,
                         lalu tambahkan anak, pasangan, dan keluarga lainnya.</p>
@@ -339,7 +341,7 @@
                         <button class="btn btn-light" data-action="seed">Coba dengan contoh keluarga</button>
                     </div>
                 </div>` : `
-                <div class="card onboard"><div class="big" aria-hidden="true">🌱</div>
+                <div class="card onboard"><div class="big">${ic('sprout')}</div>
                     <h1>Belum ada data</h1>
                     <p class="muted">Silsilah ini masih kosong. Masuk sebagai admin untuk mulai menambah anggota keluarga.</p>
                     <div class="actions"><button class="btn btn-primary" data-action="open-login">Masuk</button></div></div>`;
@@ -380,12 +382,12 @@
                         <a class="btn btn-light" href="#/hubungan">Cek hubungan</a>
                         ${isAdmin() ? '<button class="btn btn-light" data-action="add-person">+ Tambah anggota</button>' : ''}
                     </div></div>
-                <div class="card"><h2>${todo.length ? 'Perlu dilengkapi' : 'Data Anda sudah rapi 👍'}</h2>
+                <div class="card"><h2>${todo.length ? 'Perlu dilengkapi' : `<span class="title-ic ok">${ic('check-circle')}</span>Data Anda sudah rapi`}</h2>
                     ${todo.length ? `<ul class="checklist">${todo.join('')}</ul>` : '<p class="muted">Semua anggota sudah terhubung dan memiliki tahun lahir.</p>'}
                     <div class="quick-actions">
-                        <a class="btn btn-light btn-sm" href="api/export.php?format=json">⬇ Cadangkan (JSON)</a>
-                        <a class="btn btn-light btn-sm" href="api/export.php?format=csv">⬇ Daftar anggota (CSV)</a>
-                        ${isAdmin() ? '<a class="btn btn-light btn-sm" href="#/riwayat">⬆ Impor &amp; riwayat</a>' : ''}
+                        <a class="btn btn-light btn-sm" href="${API.ekspor}?format=json&dok=${S.dok ? S.dok.id : ''}">${ic('download')}Ekspor (JSON)</a>
+                        <a class="btn btn-light btn-sm" href="${API.ekspor}?format=csv&dok=${S.dok ? S.dok.id : ''}">${ic('download')}Daftar anggota (CSV)</a>
+                        ${isAdmin() ? `<a class="btn btn-light btn-sm" href="#/riwayat">${ic('upload')}Impor &amp; riwayat</a>` : ''}
                     </div></div>
             </div>`;
     }
@@ -684,7 +686,7 @@
         const pbox = (p) => `<div class="rel-person">${avatar(p, 'avatar-lg')}<span>${esc(p.nama_lengkap)}</span></div>`;
         box.innerHTML = `<div class="card">
             <div class="rel-line">${pbox(A)}
-                ${r.term ? `<span class="rel-arrow" aria-hidden="true">→</span><span class="rel-term">${esc(r.term)}</span><span class="rel-arrow" aria-hidden="true">→</span>` : '<span class="rel-arrow">⋯</span>'}
+                ${r.term ? `<span class="rel-arrow">${ic('arrow')}</span><span class="rel-term">${esc(r.term)}</span><span class="rel-arrow">${ic('arrow')}</span>` : '<span class="rel-arrow">⋯</span>'}
                 ${pbox(B)}</div>
             <p class="rel-sentence">${esc(r.text)}</p>${regionalHtml(r.daerah)}</div>${meetingChartHtml(Number(a), Number(b))}`;
         layoutConnectors($('.rel-tree-wrap', box)); // garis dihitung setelah kartu terpasang & terlihat
@@ -787,7 +789,7 @@
                 .filter((p) => !p.id_ayah && !p.id_ibu && S.idx.children.has(p.id))
                 .map((p) => ({ p, n: FG.descendantIds(S.idx, p.id).size }))
                 .sort((a, b) => b.n - a.n).slice(0, 5);
-            box.innerHTML = `<div class="card onboard"><div class="big" aria-hidden="true">👑</div>
+            box.innerHTML = `<div class="card onboard"><div class="big">${ic('crown')}</div>
                 <p class="muted">Pilih orang pemegang takhta, gelar, atau warisan di atas${founders.length ? ', atau coba salah satu pendiri keluarga:' : '.'}</p>
                 <div class="chip-list" style="justify-content:center">${founders.map((f) =>
                     `<button type="button" class="chip" data-action="suk-pick" data-id="${f.p.id}">${avatar(f.p, 'avatar-sm')}${esc(f.p.nama_lengkap)} <small>${f.n} keturunan</small></button>`).join('')}</div></div>`;
@@ -845,7 +847,7 @@
                 const age = FG.ageOf(p);
                 const via = pathText(e, holder.id);
                 return `<li class="suc-item${e.position === 1 ? ' first' : ''}" data-action="detail" data-id="${p.id}" tabindex="0">
-                    <span class="suc-rank" aria-label="Urutan ke-${e.position}">${e.position === 1 ? '👑' : e.position}</span>
+                    <span class="suc-rank" aria-label="Urutan ke-${e.position}">${e.position === 1 ? ic('crown') : e.position}</span>
                     ${avatar(p)}
                     <div class="suc-main"><div class="suc-name"><strong>${esc(FG.displayName(p))}</strong>
                         <span class="badge badge-${p.jenis_kelamin}">${esc(relShort(p.id, holder.id))}</span></div>
@@ -952,16 +954,16 @@
     function guestOriginLink(p) {
         if (!chartNodeIds.has(p.id)) return '';
         const label = p.id_ayah || p.id_ibu ? 'keluarga asal' : 'keluarga lain';
-        return `<span class="lnk" data-action="jump-person" data-id="${p.id}" title="Orang ini juga tampil di kotak keluarganya sendiri — klik untuk melompat">↗ ${label}</span>`;
+        return `<span class="lnk" data-action="jump-person" data-id="${p.id}" title="Orang ini juga tampil di kotak keluarganya sendiri — klik untuk melompat">${ic('jump')}${label}</span>`;
     }
 
-    // ⚭ = menikah, ⚮ = bercerai (dengan tahun)
+    // Ikon cincin bertaut = menikah, cincin terpisah = bercerai (dengan tahun)
     function marriageMarkHtml(status, tahun, tahunCerai) {
         if (status === 'cerai') {
             const t = (tahun != null || tahunCerai != null) ? `${tahun != null ? tahun : '?'}–${tahunCerai != null ? tahunCerai : '?'}` : '';
-            return `<span class="marriage-mark divorced" title="Bercerai${tahunCerai != null ? ' tahun ' + tahunCerai : ''}">⚮${t ? `<small>${t}</small>` : ''}</span>`;
+            return `<span class="marriage-mark divorced" title="Bercerai${tahunCerai != null ? ' tahun ' + tahunCerai : ''}">${ic('rings-broken')}${t ? `<small>${t}</small>` : ''}</span>`;
         }
-        return `<span class="marriage-mark" title="Menikah${tahun ? ' tahun ' + tahun : ''}">⚭${tahun ? `<small>${tahun}</small>` : ''}</span>`;
+        return `<span class="marriage-mark" title="Menikah${tahun ? ' tahun ' + tahun : ''}">${ic('rings')}${tahun ? `<small>${tahun}</small>` : ''}</span>`;
     }
 
     function descNodeHtml(node, parent) {
@@ -976,7 +978,7 @@
         }
         // anak yang sudah tampil di cabang lain pada bagan ini (mis. kerabat menikah satu sama lain)
         const skipped = node.skipped.length
-            ? `<span class="lnk" data-action="jump-person" data-id="${node.skipped[0]}" title="Anak-anak pasangan ini sudah tampil di cabang lain — klik untuk melompat">↗ ${node.skipped.length} anak di cabang lain</span>` : '';
+            ? `<span class="lnk" data-action="jump-person" data-id="${node.skipped[0]}" title="Anak-anak pasangan ini sudah tampil di cabang lain — klik untuk melompat">${ic('jump')}${node.skipped.length} anak di cabang lain</span>` : '';
 
         if (!labelRoot && parent) { // mode semua keluarga: tandai anak angkat / tiri
             const lt = FG.linkType(host, parent.id);
@@ -1000,7 +1002,7 @@
         return `<li data-node="${node.id}" class="${collapsed && hasKids ? 'collapsed' : ''}">
             <div class="couple">${couple}</div>
             ${hasKids ? `<button type="button" class="branch-toggle" data-action="toggle-branch" data-id="${node.id}" aria-expanded="${!collapsed}" aria-label="Buka/tutup ${node.children.length} anak">
-                <span class="chev">▾</span>${countDesc(node)}</button>
+                <span class="chev">${ic('chevron')}</span>${countDesc(node)}</button>
             <ul class="dn">${node.children.map((c) => descNodeHtml(c, node)).join('')}</ul>` : ''}
         </li>`;
     }
@@ -1009,25 +1011,25 @@
     function pedNodeHtml(node) {
         const via = [relLabel(node.id), node.repeat ? 'sudah tampil di tempat lain' : ''].filter(Boolean).join(' · ');
         const again = node.repeat
-            ? `<span class="lnk" data-action="jump-person" data-id="${node.id}" title="Orang ini sudah tampil di jalur lain — klik untuk melompat">↗ lihat</span>` : '';
+            ? `<span class="lnk" data-action="jump-person" data-id="${node.id}" title="Orang ini sudah tampil di jalur lain — klik untuk melompat">${ic('jump')}lihat</span>` : '';
         const has = node.parents.length > 0;
         const collapsed = !node.repeat && T.collapsed.has(node.id);
         return `<li${node.repeat ? '' : ` data-node="${node.id}"`} class="pl${collapsed && has ? ' collapsed' : ''}">
             <div class="couple">${cardHtml(node.person, { host: true, via, links: again })}</div>
             ${has ? `<button type="button" class="branch-toggle" data-action="toggle-branch" data-id="${node.id}" aria-expanded="${!collapsed}" aria-label="Buka/tutup leluhur">
-                <span class="chev">▾</span>${countAnc(node)}</button>
+                <span class="chev">${ic('chevron')}</span>${countAnc(node)}</button>
             <ul class="up">${node.parents.map((c) => pedNodeHtml(c)).join('')}${wedPill(node)}</ul>` : ''}
         </li>`;
     }
     function wedPill(node) {
-        return node.wed ? `<span class="wed" title="${node.wed.status === 'cerai' ? 'Kedua orang tua bercerai' : 'Pernikahan kedua orang tua'}">${node.wed.status === 'cerai' ? '⚮' : '⚭'}${node.wed.tahun ? ' ' + node.wed.tahun : ''}</span>` : '';
+        return node.wed ? `<span class="wed" title="${node.wed.status === 'cerai' ? 'Kedua orang tua bercerai' : 'Pernikahan kedua orang tua'}">${ic(node.wed.status === 'cerai' ? 'rings-broken' : 'rings')}${node.wed.tahun ? ' ' + node.wed.tahun : ''}</span>` : '';
     }
 
     function renderTree() {
         const canvas = $('#tree-canvas');
         T.dirty = false;
         if (!S.idx.people.size) {
-            canvas.innerHTML = `<div class="onboard" style="width:420px"><div class="big">🌱</div><p class="muted">Belum ada data untuk ditampilkan.</p>
+            canvas.innerHTML = `<div class="onboard" style="width:420px"><div class="big">${ic('sprout')}</div><p class="muted">Belum ada data untuk ditampilkan.</p>
                 ${isAdmin() ? '<button class="btn btn-primary" data-action="add-person">+ Tambah anggota pertama</button>' : ''}</div>`;
             return;
         }
@@ -1685,8 +1687,8 @@
         const parentLabel = (slot, q) => ((slot === 'ayah' && q.jenis_kelamin === 'L') ? 'ayah' : (slot === 'ibu' && q.jenis_kelamin === 'P') ? 'ibu' : 'orang tua');
         const hubTag = (t) => (t && t !== 'kandung' ? ' · ' + t : '');
         const spouseChipTag = (sp) => (sp.status === 'cerai'
-            ? '⚮ ' + (sp.tahun ? sp.tahun + '–' : '') + (sp.tahunCerai != null ? sp.tahunCerai : 'cerai')
-            : (sp.tahun ? '⚭ ' + sp.tahun : '⚭'));
+            ? ic('rings-broken', 'ic-tag') + (sp.tahun ? sp.tahun + '–' : '') + (sp.tahunCerai != null ? sp.tahunCerai : 'cerai')
+            : ic('rings', 'ic-tag') + (sp.tahun ? sp.tahun : ''));
 
         const lahirTxt = eventText(p, 'lahir');
         const wafatTxt = eventText(p, 'wafat');
@@ -1715,9 +1717,9 @@
 
         $('#detail-actions').innerHTML = `
             ${admin ? `<button class="btn btn-ghost" data-action="delete-person" data-id="${p.id}" style="margin-right:auto">Hapus</button>` : ''}
-            <button class="btn btn-light" data-action="view-in-tree" data-id="${p.id}">🌳 Lihat di bagan</button>
-            <button class="btn btn-light" data-action="rel-from" data-id="${p.id}">🔗 Cek hubungan</button>
-            <button class="btn btn-light" data-action="suk-from" data-id="${p.id}">👑 Garis suksesi</button>
+            <button class="btn btn-light" data-action="view-in-tree" data-id="${p.id}">${ic('tree')}Lihat di bagan</button>
+            <button class="btn btn-light" data-action="rel-from" data-id="${p.id}">${ic('link')}Cek hubungan</button>
+            <button class="btn btn-light" data-action="suk-from" data-id="${p.id}">${ic('crown')}Garis suksesi</button>
             ${admin ? `<button class="btn btn-primary" data-action="edit-person" data-id="${p.id}">Ubah</button>` : ''}`;
         if (topModal() !== 'modal-detail') openModal('modal-detail');
         $('#modal-detail .modal-box').scrollTop = 0;
@@ -2066,7 +2068,7 @@
             const list = $('#backup-list');
             list.innerHTML = j.files.length ? j.files.map((f) => `<li><div><strong>${esc(f.name)}</strong>
                 <div class="muted small">${esc(fmtTime(f.waktu.replace('T', ' ')))} · ${fmtSize(f.size)}</div></div>
-                <a class="btn btn-light btn-sm" href="${API.backup}?action=download&file=${encodeURIComponent(f.name)}">⬇ Unduh</a></li>`).join('')
+                <a class="btn btn-light btn-sm" href="${API.backup}?action=download&file=${encodeURIComponent(f.name)}">${ic('download')}Unduh</a></li>`).join('')
                 : '<li class="muted">Belum ada cadangan di server.</li>';
             checkBackupExposure(!!j.folder_bawaan);
         } catch (err) { $('#backup-list').innerHTML = `<li class="muted">${esc(err.message)}</li>`; }
@@ -2121,7 +2123,7 @@
                 <div class="hist-head"><span class="hist-time">${esc(fmtTime(first.waktu))}</span>
                     <span class="muted small">${first.pengguna ? 'oleh ' + esc(first.pengguna) : ''}</span> ${badge}</div>
                 <ul class="hist-items">${lines}</ul>
-                ${open.length && isAdmin() ? `<div class="hist-actions"><button type="button" class="btn btn-light btn-sm" data-action="history-undo" data-kelompok="${esc(g.kelompok)}" data-count="${open.length}">↶ ${open.length > 1 ? 'Urungkan semua (' + open.length + ')' : 'Urungkan'}</button></div>` : ''}
+                ${open.length && isAdmin() ? `<div class="hist-actions"><button type="button" class="btn btn-light btn-sm" data-action="history-undo" data-kelompok="${esc(g.kelompok)}" data-count="${open.length}">${ic('undo')}${open.length > 1 ? 'Urungkan semua (' + open.length + ')' : 'Urungkan'}</button></div>` : ''}
             </div>`;
         }).join('');
     }
@@ -2508,12 +2510,12 @@
             ${cur.deskripsi ? `<p class="muted small" style="margin:2px 0 6px">${esc(cur.deskripsi)}</p>` : ''}
             <div class="muted small">${fmtCount(cur.jumlah_orang)}${cur.peran !== 'pemilik' && cur.pemilik ? ' · milik ' + esc(cur.pemilik) : ''}</div>
             <div class="quick-actions" style="margin-top:10px">
-                <a class="btn btn-light btn-sm" href="${API.ekspor}?format=json&dok=${cur.id}">⬇ JSON</a>
-                <a class="btn btn-light btn-sm" href="${API.ekspor}?format=gedcom&dok=${cur.id}">⬇ GEDCOM</a>
-                <a class="btn btn-light btn-sm" href="${API.ekspor}?format=csv&dok=${cur.id}">⬇ CSV</a>
+                <a class="btn btn-light btn-sm" href="${API.ekspor}?format=json&dok=${cur.id}">${ic('download')}JSON</a>
+                <a class="btn btn-light btn-sm" href="${API.ekspor}?format=gedcom&dok=${cur.id}">${ic('download')}GEDCOM</a>
+                <a class="btn btn-light btn-sm" href="${API.ekspor}?format=csv&dok=${cur.id}">${ic('download')}CSV</a>
                 ${cur.peran === 'pemilik' ? `
-                    <button type="button" class="btn btn-light btn-sm" data-action="dok-ubah">✏️ Ubah nama</button>
-                    <button type="button" class="btn btn-light btn-sm" data-action="dok-bagikan">👥 Bagikan</button>
+                    <button type="button" class="btn btn-light btn-sm" data-action="dok-ubah">${ic('pencil')}Ubah nama</button>
+                    <button type="button" class="btn btn-light btn-sm" data-action="dok-bagikan">${ic('share')}Bagikan</button>
                     <button type="button" class="btn btn-ghost btn-sm" data-action="dok-hapus">Hapus dokumen…</button>`
                 : `<button type="button" class="btn btn-ghost btn-sm" data-action="dok-keluar">Berhenti mengakses</button>`}
             </div>` : '<p class="muted" style="margin:0">Belum ada dokumen yang dibuka.</p>';

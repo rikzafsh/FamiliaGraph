@@ -13,6 +13,7 @@ require_once __DIR__ . '/ratelimit.php';
 require_once __DIR__ . '/akun.php';
 require_once __DIR__ . '/tanggal.php';
 require_once __DIR__ . '/dokumen.php';
+require_once __DIR__ . '/icons.php';
 
 date_default_timezone_set(APP_TIMEZONE);
 
