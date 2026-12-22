@@ -610,3 +610,131 @@ li.collapsed > .branch-toggle .chev { transform: rotate(-90deg); }
 /* ---------- Sebutan daerah di halaman Hubungan ---------- */
 .rel-daerah { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px; border-top: 1px dashed var(--line); padding-top: 10px; width: 100%; }
 .rel-daerah > div { text-align: center; max-width: 280px; }
+
+/* ---------- Isi kartu (berlaku untuk semua gaya) ---------- */
+/* Gaya klasik: pbody & pband tidak membentuk kotak sendiri, isinya mengalir seperti biasa */
+.person-card .pbody, .person-card .pband { display: contents; }
+.person-card .ptitle { font-size: .7rem; font-weight: 650; color: var(--muted); line-height: 1.1; }
+.tree ul.dn > li.adopt::before { border-left-style: dashed; }
+.house { display: flex; justify-content: center; padding-bottom: 30px; position: relative; }
+.house-pill { background: var(--surface); border: 2px solid var(--brand); color: var(--brand); border-radius: 999px; padding: 4px 20px; font-weight: 700; white-space: nowrap; }
+.house.linked::after { content: ""; position: absolute; bottom: 0; height: 30px; left: calc(50% + var(--a, 0px)); border-left: var(--lw, 2px) solid var(--lc, var(--tree-line)); margin-left: calc(var(--lw, 2px) / -2); }
+.lg-branch, .lg-gender { display: inline-flex; align-items: center; }
+#view-silsilah[data-color="gender"] .lg-branch, #view-silsilah[data-color="cabang"] .lg-gender { display: none; }
+.dot-branch { background: conic-gradient(#80c3e1 0 33%, #efc239 0 66%, #96bc96 0); }
+.dot-neutral { background: #d5d1c3; border: 1px solid #b9b3a0; }
+.line-dash { display: inline-block; width: 20px; border-top: 3px dashed currentColor; margin-right: 2px; }
+.field-compact select { min-width: 0; max-width: none; }
+
+/* ---------- Gaya bagan "Poster" ----------
+   Mengikuti gaya bagan silsilah poster: kotak datar berwarna, foto persegi di kiri,
+   garis tebal sewarna cabang, latar krem berbingkai cokelat. Palet:
+   biru #80C3E1, kuning #EFC239, merah #F26654, netral #D5D1C3, hijau #96BC96,
+   oranye #EF953A, ungu #AD81AF, merah muda #EAACBD, bingkai #78501E, latar #EDE8D8.
+   Huruf "Alte Haas Grotesk" dipakai bila terpasang di komputer pengguna. */
+:root[data-chart="poster"] {
+    --pc-blue: #80c3e1; --pc-yellow: #efc239; --pc-red: #f26654; --pc-neutral: #d5d1c3;
+    --pc-green: #96bc96; --pc-orange: #ef953a; --pc-purple: #ad81af; --pc-pink: #eaacbd;
+    --pc-border: #78501e; --pc-bg: #ede8d8; --pc-ink: #2d2213; --pc-line: #78501e; --pc-pill: #ffffff;
+    --pc-font: "Alte Haas Grotesk", "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+:root[data-chart="poster"][data-theme="dark"] { --pc-bg: #29231a; --pc-line: #b48a52; --pc-pill: #1c1811; --pc-border: #8a5f26; }
+
+@media screen {
+    :root[data-chart="poster"] #view-silsilah .tree-viewport { background: var(--pc-bg); border: 6px solid var(--pc-border); border-radius: 16px; box-shadow: none; }
+    :root[data-chart="poster"] .rel-tree-wrap { background: var(--pc-bg); border-radius: 12px; }
+}
+:root[data-chart="poster"] .tree { --lc: var(--pc-line); --lw: 4px; font-family: var(--pc-font); }
+
+/* Garis: 4px, sewarna cabang. Garis datar & batang induk memakai warna induk; garis turun ke anak memakai warna anak */
+:root[data-chart="poster"] .tree ul.dn::before, :root[data-chart="poster"] .tree ul.up::before,
+:root[data-chart="poster"] .tree ul.dn > li::before, :root[data-chart="poster"] .tree ul.up > li::before {
+    border-left: var(--lw) solid var(--lc); margin-left: calc(var(--lw) / -2);
+}
+:root[data-chart="poster"] .tree ul.dn::after, :root[data-chart="poster"] .tree ul.up::after {
+    border-top: var(--lw) solid var(--lc); margin-top: calc(var(--lw) / -2);
+    width: calc(var(--bw, 0px) + var(--lw)); margin-left: calc(var(--lw) / -2);
+}
+:root[data-chart="poster"] .tree ul.dn > li.adopt::before { border-left-style: dashed; border-left-width: 3px; }
+
+/* Kartu */
+:root[data-chart="poster"] .tree .person-card {
+    --card: var(--pc-blue);
+    width: max-content; max-width: 250px; min-height: 72px; padding: 0; gap: 0;
+    border: 0; border-radius: 0; box-shadow: none; background: var(--card); color: var(--pc-ink);
+    display: grid; grid-template-columns: auto minmax(108px, 1fr); grid-template-rows: 1fr auto; align-items: stretch; justify-items: stretch;
+    font-family: var(--pc-font); transition: transform .12s, filter .12s;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+:root[data-chart="poster"] .tree .person-card.guest { width: max-content; }
+:root[data-chart="poster"] .tree .person-card:hover { transform: translateY(-2px); filter: brightness(1.05); box-shadow: none; }
+:root[data-chart="poster"] .tree .person-card.deceased { border-style: none; filter: none; }
+:root[data-chart="poster"] .tree .person-card.deceased img.avatar { filter: grayscale(1); }
+:root[data-chart="poster"] .tree .person-card.focus { outline: 4px solid var(--pc-ink); outline-offset: 4px; }
+:root[data-chart="poster"] .tree .person-card.echo { outline: 3px dashed var(--pc-ink); outline-offset: 4px; }
+/* foto persegi 72px di kiri; tanpa foto = kotak teks saja (inisial tidak ditampilkan) */
+:root[data-chart="poster"] .tree .person-card span.avatar { display: none; }
+:root[data-chart="poster"] .tree .person-card img.avatar {
+    grid-column: 1; grid-row: 1 / span 2; width: 72px; height: 100%; min-height: 72px;
+    border: 0; border-radius: 0; object-fit: cover; background: #6f6f6f;
+}
+:root[data-chart="poster"] .tree-canvas.no-photos .person-card img.avatar,
+:root[data-chart="poster"] .rel-tree-wrap.no-photos .person-card img.avatar { display: none; }
+:root[data-chart="poster"] .tree .person-card .pbody {
+    grid-column: 2; grid-row: 1; display: grid; align-content: center; justify-items: center; gap: 1px; padding: 8px 12px; text-align: center;
+}
+:root[data-chart="poster"] .tree .person-card .ptitle { font-size: .8rem; font-weight: 700; color: inherit; }
+:root[data-chart="poster"] .tree .person-card .pname { font-size: .95rem; font-weight: 700; line-height: 1.15; }
+:root[data-chart="poster"] .tree .person-card .pyears { font-size: .74rem; color: inherit; opacity: .85; }
+/* pita keterangan di bawah teks (hubungan, anak angkat, tautan lompat) */
+:root[data-chart="poster"] .tree .person-card .pband {
+    grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 8px;
+    padding: 3px 8px; background: color-mix(in srgb, var(--card), #fff 50%); font-size: .7rem;
+}
+:root[data-chart="poster"] .tree .person-card .pband .via,
+:root[data-chart="poster"] .tree .person-card .pband .lnk { background: none; border: 0; padding: 0; border-radius: 0; color: inherit; font-size: .7rem; }
+:root[data-chart="poster"] .tree .person-card .pband .lnk[data-action] { text-decoration: underline; text-underline-offset: 2px; }
+:root[data-chart="poster"] .tree .person-card .pband .lnk[data-action]:hover { background: none; color: inherit; }
+:root[data-chart="poster"] .tree .person-card .rank { z-index: 1; }
+
+/* Warna kartu: jenis kelamin (bawaan) atau per cabang */
+:root[data-chart="poster"] .tree .person-card.g-P { --card: var(--pc-pink); }
+:root[data-chart="poster"] .color-branch .person-card[data-b="blue"]    { --card: var(--pc-blue); }
+:root[data-chart="poster"] .color-branch .person-card[data-b="yellow"]  { --card: var(--pc-yellow); }
+:root[data-chart="poster"] .color-branch .person-card[data-b="green"]   { --card: var(--pc-green); }
+:root[data-chart="poster"] .color-branch .person-card[data-b="orange"]  { --card: var(--pc-orange); }
+:root[data-chart="poster"] .color-branch .person-card[data-b="purple"]  { --card: var(--pc-purple); }
+:root[data-chart="poster"] .color-branch .person-card[data-b="pink"]    { --card: var(--pc-pink); }
+:root[data-chart="poster"] .color-branch .person-card[data-b="red"]     { --card: var(--pc-red); }
+:root[data-chart="poster"] .color-branch .person-card[data-b="neutral"] { --card: var(--pc-neutral); }
+:root[data-chart="poster"] .color-branch li[data-b="blue"]   { --lc: var(--pc-blue); }
+:root[data-chart="poster"] .color-branch li[data-b="yellow"] { --lc: var(--pc-yellow); }
+:root[data-chart="poster"] .color-branch li[data-b="green"]  { --lc: var(--pc-green); }
+:root[data-chart="poster"] .color-branch li[data-b="orange"] { --lc: var(--pc-orange); }
+:root[data-chart="poster"] .color-branch li[data-b="purple"] { --lc: var(--pc-purple); }
+:root[data-chart="poster"] .color-branch li[data-b="pink"]   { --lc: var(--pc-pink); }
+:root[data-chart="poster"] .color-branch li[data-b="red"]    { --lc: var(--pc-red); }
+:root[data-chart="poster"] .color-branch .house.linked { --lc: var(--pc-blue); }
+
+/* Tanda pernikahan: garis penghubung pasangan dengan ikon cincin di tengah */
+:root[data-chart="poster"] .tree .marriage-mark {
+    align-self: center; padding: 0 6px; color: var(--pc-line);
+    background: linear-gradient(var(--pc-line), var(--pc-line)) 0 12px / 100% 3px no-repeat;
+}
+:root[data-chart="poster"] .tree .marriage-mark .ic { width: 24px; height: 24px; padding: 2px; border-radius: 50%; background: var(--pc-bg); stroke-width: 2.2; }
+:root[data-chart="poster"] .tree .marriage-mark small { color: var(--pc-ink); background: var(--pc-bg); padding: 0 3px; font-weight: 700; }
+:root[data-chart="poster"][data-theme="dark"] .tree .marriage-mark small { color: #e9dfcc; }
+:root[data-chart="poster"] .tree .marriage-mark.divorced { color: var(--danger); }
+
+/* Tombol buka/tutup cabang, penanda pernikahan orang tua, pita nama keluarga */
+:root[data-chart="poster"] .tree .branch-toggle { background: var(--pc-border); color: #fff; border: 0; font-weight: 700; font-family: var(--pc-font); }
+:root[data-chart="poster"] .tree .branch-toggle:hover { background: var(--pc-ink); color: #fff; }
+:root[data-chart="poster"] .tree ul.up > .wed { background: var(--pc-bg); border: 2px solid var(--pc-line); color: var(--pc-ink); font-weight: 700; }
+:root[data-chart="poster"][data-theme="dark"] .tree ul.up > .wed { color: #e9dfcc; }
+:root[data-chart="poster"] .house-pill {
+    background: var(--pc-pill); border: 5px solid var(--pc-blue); color: var(--pc-ink); border-radius: 999px;
+    padding: 6px 28px; font-family: var(--pc-font); font-weight: 700; font-size: 1.05rem; text-transform: uppercase; letter-spacing: .03em;
+}
+:root[data-chart="poster"][data-theme="dark"] .house-pill { color: #e9dfcc; }
+:root[data-chart="poster"] .tree-canvas:not(.color-branch) .house-pill { border-color: var(--pc-line); }
+@media (prefers-reduced-motion: reduce) { :root[data-chart="poster"] .tree .person-card { transition: none; } }

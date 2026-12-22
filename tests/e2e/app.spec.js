@@ -381,6 +381,27 @@ test('akun: hapus admin kedua', async () => {
     await expect(page.locator('#akun-list [data-action="akun-hapus"]')).toHaveCount(0);
 });
 
+test('bagan: gaya poster berwarna per cabang, bisa diganti ke klasik dan diingat', async () => {
+    await page.evaluate(() => { location.hash = '#/silsilah'; });
+    await expect(page.locator('#tree-canvas .person-card').first()).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-chart', 'poster');
+    await expect(page.locator('#tree-canvas')).toHaveClass(/color-branch/);
+    await expect(page.locator('#tree-canvas .house-pill')).toHaveText('Keluarga Uji');
+    // generasi kedua membuka cabang berwarna sendiri; pasangan yang menikah masuk netral
+    const warna = await page.locator('#tree-canvas .person-card[data-host]').evaluateAll((els) => [...new Set(els.map((e) => e.dataset.b))]);
+    expect(warna.length).toBeGreaterThanOrEqual(3);
+    expect(await page.locator('#tree-canvas .person-card.guest[data-b="neutral"]').count()).toBeGreaterThan(0);
+    await page.selectOption('#tree-color', 'gender');
+    await expect(page.locator('#tree-canvas')).not.toHaveClass(/color-branch/);
+    await page.selectOption('#tree-style', 'klasik');
+    await expect(page.locator('html')).toHaveAttribute('data-chart', 'klasik');
+    await expect(page.locator('#tree-color')).toBeDisabled();
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-chart', 'klasik');
+    await page.selectOption('#tree-style', 'poster');
+    await page.selectOption('#tree-color', 'cabang');
+});
+
 test('ikon: semua SVG menunjuk simbol yang ada dan tidak ada emoji di antarmuka', async () => {
     for (const r of ['beranda', 'silsilah', 'anggota', 'pernikahan', 'suksesi', 'riwayat']) {
         await page.evaluate((h) => { location.hash = '#/' + h; }, r);

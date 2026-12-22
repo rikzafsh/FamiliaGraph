@@ -22,6 +22,13 @@ dan cek hubungan kekerabatan (sepupu, paman, ipar, kakek buyut, dst.).
 **Ramah pengguna**
 - Beranda dengan statistik, daftar "perlu dilengkapi", dan panduan awal untuk database kosong.
 - Bagan: **zoom, geser (tarik / pinch), cari nama lalu otomatis menyorot, ringkas/buka cabang, mode Keturunan ↑ Leluhur, cetak**.
+- Dua gaya bagan (pilihan **Gaya** di atas bagan, diingat di browser):
+  - **Poster** (bawaan): kotak datar berwarna dengan foto persegi di kiri, gelar di atas nama, garis tebal
+    sewarna cabang, pita nama keluarga di puncak, latar krem berbingkai cokelat. **Warna** bisa *per cabang*
+    (tiap anak dari generasi teratas membuka cabang berwarna; pasangan yang menikah masuk berwarna netral;
+    anak angkat/tiri bergaris putus-putus) atau *jenis kelamin*. Huruf Alte Haas Grotesk dipakai bila terpasang
+    di komputer; selain itu Helvetica/Arial.
+  - **Klasik**: kartu bulat berbingkai biru/merah muda seperti sebelumnya.
 - **Cek hubungan** dua orang dengan istilah bahasa Indonesia (kakak/adik, paman/bibi, sepupu, mertua, ipar, menantu, ayah/ibu tiri, …).
 - Dari kartu detail: **+ Anak** / **+ Pasangan** (form langsung terisi), lompat ke bagan, cek hubungan.
 - Saran otomatis "anak ke-N", pratinjau foto, validasi langsung, konfirmasi hapus yang menjelaskan dampaknya.

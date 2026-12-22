@@ -112,6 +112,20 @@ function asset(string $path): string
             </div>
 
             <label class="check"><input type="checkbox" id="tree-photos" checked><span>Tampilkan foto</span></label>
+            <label class="field-inline field-compact">
+                <span>Gaya</span>
+                <select id="tree-style">
+                    <option value="poster">Poster</option>
+                    <option value="klasik">Klasik</option>
+                </select>
+            </label>
+            <label class="field-inline field-compact">
+                <span>Warna</span>
+                <select id="tree-color">
+                    <option value="cabang">Per cabang</option>
+                    <option value="gender">Jenis kelamin</option>
+                </select>
+            </label>
         </div>
 
         <div class="tree-shell">
@@ -131,11 +145,14 @@ function asset(string $path): string
             </div>
 
             <div class="tree-legend" aria-hidden="true">
-                <span><i class="dot dot-L"></i>Laki-laki</span>
-                <span><i class="dot dot-P"></i>Perempuan</span>
-                <span><i class="dot dot-dec"></i>Sudah wafat</span>
+                <span class="lg-gender"><i class="dot dot-L"></i>Laki-laki</span>
+                <span class="lg-gender"><i class="dot dot-P"></i>Perempuan</span>
+                <span class="lg-branch"><i class="dot dot-branch"></i>Satu warna = satu cabang keturunan</span>
+                <span class="lg-branch"><i class="dot dot-neutral"></i>Pasangan yang menikah masuk</span>
+                <span>† Sudah wafat</span>
+                <span class="legend-ic"><i class="line-dash"></i>anak angkat / tiri</span>
                 <span class="legend-ic"><?= icon('rings') ?> menikah (tahun)</span><span class="legend-ic"><?= icon('rings-broken') ?> bercerai</span>
-                <span class="hide-mobile">Tarik untuk menggeser · Ctrl+scroll untuk zoom · Klik kartu untuk detail · Garis putus-putus oranye = orang yang sama di keluarga lain (klik <?= icon('jump', 'ic-inline') ?> untuk melompat)</span>
+                <span class="hide-mobile">Tarik untuk menggeser · Ctrl+scroll untuk zoom · Klik kartu untuk detail · Kartu berbingkai putus-putus = orang yang sama di keluarga lain (klik <?= icon('jump', 'ic-inline') ?> untuk melompat)</span>
             </div>
         </div>
     </section>

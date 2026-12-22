@@ -23,7 +23,7 @@
         people: { q: '', status: 'all', gender: 'all', sort: 'nama', limit: 50 },
         suk: { holder: '', rule: 'prim-abs', view: 'list', excl: false, limit: 25, adopt: true, step: false },
         hist: { items: [], total: 0 },
-        tree: { rootId: null, opts: { anc: false, desc: true, sib: false, sp: false }, collapsed: new Set(), scale: 1, x: 0, y: 0, dirty: true, focusId: null, hidePhotos: false },
+        tree: { rootId: null, opts: { anc: false, desc: true, sib: false, sp: false }, collapsed: new Set(), scale: 1, x: 0, y: 0, dirty: true, focusId: null, hidePhotos: false, style: 'poster', colorBy: 'cabang' },
     };
 
     /* ---------------- Utilitas ---------------- */
@@ -919,16 +919,22 @@
         if (o.guest) cls.push('guest');
         if (o.focus) cls.push('focus');
         if (o.dim) cls.push('dim');
+        if (p.foto_url) cls.push('has-photo');
         const years = FG.yearsLabel(p);
         const age = p.masih_hidup ? FG.ageOf(p) : null;
-        return `<button type="button" class="${cls.join(' ')}" data-action="detail" data-id="${p.id}" data-pid="${p.id}"${o.host ? ' data-host="1"' : ''}
+        const gelar = [p.gelar_depan, p.gelar_belakang].filter(Boolean).join(' · ');
+        const band = (o.via ? `<span class="via">${esc(o.via)}</span>` : '') + (o.links || '');
+        // Kartu: [foto] [gelar / nama / tahun] lalu pita keterangan di bawah. data-b = warna cabang (gaya poster)
+        return `<button type="button" class="${cls.join(' ')}" data-action="detail" data-id="${p.id}" data-pid="${p.id}"${o.host ? ' data-host="1"' : ''}${o.branch ? ` data-b="${o.branch}"` : ''}
                 aria-label="${esc(FG.displayName(p))}${years ? ', ' + esc(years) : ''}">
             ${o.rank ? `<span class="rank${o.rank === 1 ? ' first' : ''}" title="Urutan suksesi ke-${o.rank}">${o.rank}</span>` : ''}
             ${avatar(p)}
-            <span class="pname">${esc(FG.displayName(p))}</span>
-            <span class="pyears">${esc(years)}${age !== null ? ' · ' + age + ' th' : ''}${p.masih_hidup ? '' : ' †'}</span>
-            ${o.via ? `<span class="via">${esc(o.via)}</span>` : ''}
-            ${o.links || ''}
+            <span class="pbody">
+                ${gelar ? `<span class="ptitle">${esc(gelar)}</span>` : ''}
+                <span class="pname">${esc(p.nama_lengkap)}</span>
+                <span class="pyears">${esc(years)}${age !== null ? ' · ' + age + ' th' : ''}${p.masih_hidup ? '' : ' †'}</span>
+            </span>
+            ${band ? `<span class="pband">${band}</span>` : ''}
         </button>`;
     }
 
@@ -966,8 +972,18 @@
         return `<span class="marriage-mark" title="Menikah${tahun ? ' tahun ' + tahun : ''}">${ic('rings')}${tahun ? `<small>${tahun}</small>` : ''}</span>`;
     }
 
-    function descNodeHtml(node, parent) {
+    // Warna cabang (gaya poster): baris teratas memakai warna akar, tiap anaknya membuka cabang berwarna
+    // sendiri yang diwarisi seluruh keturunannya. Pasangan yang menikah masuk berwarna netral.
+    const BRANCHES = ['blue', 'yellow', 'green', 'orange', 'purple', 'pink', 'red'];
+    function childBranch(i, own) {
+        const pool = BRANCHES.filter((b) => b !== own);
+        return pool[i % pool.length];
+    }
+
+    function descNodeHtml(node, parent, branch, depth) {
         const host = node.person;
+        const b = branch || 'blue';
+        const d = depth || 0;
         let viaText = '';
         if (labelRoot) {
             viaText = relLabel(node.id);
@@ -984,10 +1000,10 @@
             const lt = FG.linkType(host, parent.id);
             if (lt !== 'kandung') viaText = [viaText, lt].filter(Boolean).join(' · ');
         }
-        const hostCard = cardHtml(host, { host: true, via: viaText, links: skipped });
+        const hostCard = cardHtml(host, { host: true, via: viaText, links: skipped, branch: b });
         const guests = node.spouses.map((s) => ({
             mark: marriageMarkHtml(s.status, s.tahun_menikah, s.tahun_cerai),
-            card: cardHtml(s.person, { guest: true, via: labelRoot ? relLabel(s.person.id) : '', links: guestOriginLink(s.person) }),
+            card: cardHtml(s.person, { guest: true, via: labelRoot ? relLabel(s.person.id) : '', links: guestOriginLink(s.person), branch: 'neutral' }),
             gender: s.person.jenis_kelamin,
         }));
         let couple;
@@ -999,26 +1015,30 @@
 
         const collapsed = T.collapsed.has(node.id);
         const hasKids = node.children.length > 0;
-        return `<li data-node="${node.id}" class="${collapsed && hasKids ? 'collapsed' : ''}">
+        // anak angkat / tiri: garis ke induk putus-putus
+        const notBlood = parent && FG.linkType(host, parent.id) !== 'kandung';
+        const liCls = [collapsed && hasKids ? 'collapsed' : '', notBlood ? 'adopt' : ''].filter(Boolean).join(' ');
+        return `<li data-node="${node.id}" data-b="${b}"${liCls ? ` class="${liCls}"` : ''}>
             <div class="couple">${couple}</div>
             ${hasKids ? `<button type="button" class="branch-toggle" data-action="toggle-branch" data-id="${node.id}" aria-expanded="${!collapsed}" aria-label="Buka/tutup ${node.children.length} anak">
                 <span class="chev">${ic('chevron')}</span>${countDesc(node)}</button>
-            <ul class="dn">${node.children.map((c) => descNodeHtml(c, node)).join('')}</ul>` : ''}
+            <ul class="dn">${node.children.map((c, i) => descNodeHtml(c, node, d === 0 ? childBranch(i, b) : b, d + 1)).join('')}</ul>` : ''}
         </li>`;
     }
 
     // Leluhur: tiap orang di atas anaknya; ayah & ibu sejajar di baris yang sama
-    function pedNodeHtml(node) {
+    function pedNodeHtml(node, branch) {
+        const b = branch || (node.person.jenis_kelamin === 'P' ? 'purple' : 'green'); // garis ayah hijau, garis ibu ungu
         const via = [relLabel(node.id), node.repeat ? 'sudah tampil di tempat lain' : ''].filter(Boolean).join(' · ');
         const again = node.repeat
             ? `<span class="lnk" data-action="jump-person" data-id="${node.id}" title="Orang ini sudah tampil di jalur lain — klik untuk melompat">${ic('jump')}lihat</span>` : '';
         const has = node.parents.length > 0;
         const collapsed = !node.repeat && T.collapsed.has(node.id);
-        return `<li${node.repeat ? '' : ` data-node="${node.id}"`} class="pl${collapsed && has ? ' collapsed' : ''}">
-            <div class="couple">${cardHtml(node.person, { host: true, via, links: again })}</div>
+        return `<li${node.repeat ? '' : ` data-node="${node.id}"`} data-b="${b}" class="pl${collapsed && has ? ' collapsed' : ''}">
+            <div class="couple">${cardHtml(node.person, { host: true, via, links: again, branch: b })}</div>
             ${has ? `<button type="button" class="branch-toggle" data-action="toggle-branch" data-id="${node.id}" aria-expanded="${!collapsed}" aria-label="Buka/tutup leluhur">
                 <span class="chev">${ic('chevron')}</span>${countAnc(node)}</button>
-            <ul class="up">${node.parents.map((c) => pedNodeHtml(c)).join('')}${wedPill(node)}</ul>` : ''}
+            <ul class="up">${node.parents.map((c) => pedNodeHtml(c, b)).join('')}${wedPill(node)}</ul>` : ''}
         </li>`;
     }
     function wedPill(node) {
@@ -1045,15 +1065,19 @@
             const up = chart.up
                 ? `<ul class="up">${chart.up.parents.map((n) => pedNodeHtml(n)).join('')}${wedPill(chart.up)}</ul>` : '';
             canvas.innerHTML = `<div class="forest"><div class="tree focal forest-item">${up}
-                <ul class="dn kids${chart.up ? '' : ' nolink'}">${chart.kids.map((k) => descNodeHtml(k, null)).join('')}</ul></div></div>`;
+                <ul class="dn kids${chart.up ? '' : ' nolink'}">${chart.kids.map((k) => descNodeHtml(k, null, 'blue', 0)).join('')}</ul></div></div>`;
         } else {
             const t = FG.buildDescendantTree(S.idx, null);
             T.focusId = null;
             chartNodeIds = t.nodeIds;
-            canvas.innerHTML = `<div class="forest">${t.roots.map((r) =>
-                `<div class="tree forest-item"><ul>${descNodeHtml(r, null)}</ul></div>`).join('')}</div>`;
+            // Pita nama keluarga (nama dokumen) di puncak bagan; tersambung ke akar bila hanya ada satu pohon
+            const one = t.roots.length === 1;
+            const house = S.dok ? `<div class="house${one ? ' linked' : ''}"><span class="house-pill">${esc(S.dok.nama)}</span></div>` : '';
+            canvas.innerHTML = `${one ? '' : house}<div class="forest">${t.roots.map((r, i) =>
+                `<div class="tree forest-item">${one ? house : ''}<ul>${descNodeHtml(r, null, BRANCHES[i % BRANCHES.length], 0)}</ul></div>`).join('')}</div>`;
         }
         canvas.classList.toggle('no-photos', !!T.hidePhotos);
+        canvas.classList.toggle('color-branch', T.colorBy === 'cabang');
         if (T.focusId) $$(`.person-card[data-pid="${T.focusId}"]`, canvas).forEach((c) => c.classList.add('focus'));
         layoutConnectors();
     }
@@ -1068,6 +1092,11 @@
             if (!host || !li.offsetWidth) return;
             const a = host.offsetLeft + host.offsetWidth / 2 - li.offsetWidth / 2;
             li.style.setProperty('--a', a.toFixed(1) + 'px');
+        });
+        // Garis dari pita nama keluarga turun tepat ke kartu akar
+        $$('.house.linked', canvas).forEach((h) => {
+            const li = h.parentElement && $(':scope > ul > li', h.parentElement);
+            if (li) h.style.setProperty('--a', li.style.getPropertyValue('--a') || '0px');
         });
         $$('ul.dn, ul.up', canvas).forEach((ul) => {
             if (!ul.offsetWidth) return; // cabang sedang diringkas
@@ -2811,6 +2840,33 @@
             safeStore('fg-hide-photos', T.hidePhotos ? '1' : '0');
             $('#tree-canvas').classList.toggle('no-photos', T.hidePhotos);
             layoutConnectors(); // ukuran kartu berubah -> posisi garis dihitung ulang
+        });
+        // Gaya bagan (poster / klasik) & pewarnaan (per cabang / jenis kelamin), diingat di browser
+        const applyChartPrefs = () => {
+            document.documentElement.dataset.chart = T.style;
+            $('#tree-style').value = T.style;
+            $('#tree-color').value = T.colorBy;
+            $('#tree-color').disabled = T.style !== 'poster';
+            $('#tree-color').title = T.style === 'poster' ? '' : 'Pewarnaan cabang hanya tersedia pada gaya Poster';
+            $('#view-silsilah').dataset.color = T.style === 'poster' ? T.colorBy : 'gender';
+            const c = $('#tree-canvas');
+            if (c) c.classList.toggle('color-branch', T.colorBy === 'cabang');
+            layoutConnectors(); // ukuran kartu berubah -> posisi garis dihitung ulang
+        };
+        try {
+            T.style = localStorage.getItem('fg-chart-style') === 'klasik' ? 'klasik' : 'poster';
+            T.colorBy = localStorage.getItem('fg-chart-color') === 'gender' ? 'gender' : 'cabang';
+        } catch (e) { /* bawaan: poster, per cabang */ }
+        applyChartPrefs();
+        $('#tree-style').addEventListener('change', (e) => {
+            T.style = e.target.value === 'klasik' ? 'klasik' : 'poster';
+            safeStore('fg-chart-style', T.style);
+            applyChartPrefs();
+        });
+        $('#tree-color').addEventListener('change', (e) => {
+            T.colorBy = e.target.value === 'gender' ? 'gender' : 'cabang';
+            safeStore('fg-chart-color', T.colorBy);
+            applyChartPrefs();
         });
         $('#rel-a').addEventListener('change', renderRelation);
         $('#rel-b').addEventListener('change', renderRelation);
