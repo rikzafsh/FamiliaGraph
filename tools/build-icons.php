@@ -46,6 +46,8 @@ $LUCIDE = [
     'swap'      => 'arrow-left-right',
     'jump'      => 'arrow-up-right',
     'undo'      => 'undo-2',
+    'fullscreen'      => 'expand',
+    'fullscreen-exit' => 'shrink',
     'arrow'     => 'arrow-right',
 ];
 

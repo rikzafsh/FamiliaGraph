@@ -270,6 +270,7 @@
         const { route, params } = parseHash();
         const routeChanged = route !== S.route;
         S.route = route; S.params = params;
+        if (route !== 'silsilah') setTreeFullscreen(false);
         $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + route));
         $$('.tabs a').forEach((a) => {
             if (a.dataset.route === route) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -1109,6 +1110,46 @@
             });
             ul.style.setProperty('--bl', l.toFixed(1) + 'px');
             ul.style.setProperty('--bw', (r - l).toFixed(1) + 'px');
+        });
+    }
+
+    /* ---- layar penuh ----
+       Bagan (beserta bilah alat & legenda) menutupi seluruh jendela lewat kelas html.tree-fs, lalu browser diminta
+       masuk mode layar penuh untuk seluruh halaman. Yang dibuat layar penuh adalah dokumen, bukan bagannya saja,
+       supaya kartu detail & dialog tetap tampil di atasnya. Browser tanpa Fullscreen API (mis. Safari iPhone)
+       tetap mendapat tampilan memenuhi jendela. */
+    function setTreeFullscreen(on) {
+        const root = document.documentElement;
+        if (on === root.classList.contains('tree-fs')) return;
+        root.classList.toggle('tree-fs', on);
+        const btn = $('#btn-fullscreen');
+        btn.setAttribute('aria-pressed', String(on));
+        btn.setAttribute('aria-label', on ? 'Keluar dari layar penuh' : 'Layar penuh');
+        btn.title = on ? 'Keluar dari layar penuh (F / Esc)' : 'Layar penuh (F)';
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        if (on && !fsEl) {
+            const req = root.requestFullscreen || root.webkitRequestFullscreen;
+            if (req) { try { const r = req.call(root); if (r && r.catch) r.catch(() => {}); } catch (e) { /* cukup memenuhi jendela */ } }
+        } else if (!on && fsEl) {
+            const exit = document.exitFullscreen || document.webkitExitFullscreen;
+            if (exit) { try { const r = exit.call(document); if (r && r.catch) r.catch(() => {}); } catch (e) { /* abaikan */ } }
+        }
+        // ukuran area bagan berubah: tunggu tata letak baru, lalu sesuaikan
+        requestAnimationFrame(() => requestAnimationFrame(() => { layoutConnectors(); fitTree(); }));
+    }
+    function setupTreeFullscreen() {
+        const sync = () => { // keluar lewat Esc/tombol browser -> kembalikan tampilan biasa
+            if (!(document.fullscreenElement || document.webkitFullscreenElement)) setTreeFullscreen(false);
+        };
+        document.addEventListener('fullscreenchange', sync);
+        document.addEventListener('webkitfullscreenchange', sync);
+        document.addEventListener('keydown', (e) => {
+            if (S.route !== 'silsilah' || topModal() || e.ctrlKey || e.metaKey || e.altKey) return;
+            const t = e.target;
+            if (t && (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName))) return;
+            const on = document.documentElement.classList.contains('tree-fs');
+            if (e.key === 'f' || e.key === 'F') { e.preventDefault(); setTreeFullscreen(!on); }
+            else if (e.key === 'Escape' && on) { e.preventDefault(); setTreeFullscreen(false); } // tanpa Fullscreen API
         });
     }
 
@@ -2764,6 +2805,7 @@
         'tree-expand': () => setAllBranches(false),
         'tree-collapse': () => setAllBranches(true),
         'tree-print': () => window.print(),
+        'tree-fullscreen': () => setTreeFullscreen(!document.documentElement.classList.contains('tree-fs')),
         'add-relative': (d) => { closeModal('modal-detail'); openRelative(Number(d.id), d.kind); },
         'relatif-tab': (d) => setRelativeTab(d.tab),
         'toggle-branch': (d) => toggleBranch(d.id),
@@ -2790,6 +2832,7 @@
     /* ---------------- Inisialisasi ---------------- */
     document.addEventListener('DOMContentLoaded', () => {
         setupModals();
+        setupTreeFullscreen();
         setupPersonForm();
         setupTreeInteractions();
         setupTreeSearch();

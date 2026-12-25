@@ -738,3 +738,23 @@ li.collapsed > .branch-toggle .chev { transform: rotate(-90deg); }
 :root[data-chart="poster"][data-theme="dark"] .house-pill { color: #e9dfcc; }
 :root[data-chart="poster"] .tree-canvas:not(.color-branch) .house-pill { border-color: var(--pc-line); }
 @media (prefers-reduced-motion: reduce) { :root[data-chart="poster"] .tree .person-card { transition: none; } }
+
+/* ---------- Bagan layar penuh (html.tree-fs) ---------- */
+#btn-fullscreen .fs-on, html.tree-fs #btn-fullscreen .fs-off { display: none; }
+#btn-fullscreen .fs-off, html.tree-fs #btn-fullscreen .fs-on { display: inline-grid; }
+html.tree-fs, html.tree-fs body { overflow: hidden; }
+html.tree-fs #view-silsilah.active {
+    position: fixed; inset: 0; z-index: 90; background: var(--bg); padding: 12px 16px 10px;
+    display: flex; flex-direction: column; animation: none;
+}
+html.tree-fs #view-silsilah .tree-toolbar { margin-bottom: 10px; flex: none; }
+html.tree-fs #view-silsilah .tree-shell { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+html.tree-fs #view-silsilah .tree-viewport { flex: 1; height: auto; min-height: 0; }
+html.tree-fs #view-silsilah .tree-legend { flex: none; }
+@media (max-width: 720px) {
+    /* di HP ruang layar diutamakan untuk bagan: bilah alat & legenda disembunyikan */
+    html.tree-fs #view-silsilah.active { padding: 0; }
+    html.tree-fs #view-silsilah .tree-toolbar, html.tree-fs #view-silsilah .tree-legend { display: none; }
+    :root.tree-fs #view-silsilah .tree-viewport { border-radius: 0; border-width: 0; }
+}
+@media print { html.tree-fs #view-silsilah.active { position: static; padding: 0; } }

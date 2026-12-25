@@ -19,30 +19,32 @@ const FG_ICON_NAMES = array (
   8 => 'expand',
   9 => 'fit',
   10 => 'folder',
-  11 => 'history',
-  12 => 'home',
-  13 => 'jump',
-  14 => 'link',
-  15 => 'lock',
-  16 => 'logo',
-  17 => 'logout',
-  18 => 'minus',
-  19 => 'moon',
-  20 => 'pencil',
-  21 => 'plus',
-  22 => 'printer',
-  23 => 'rings',
-  24 => 'rings-broken',
-  25 => 'share',
-  26 => 'sprout',
-  27 => 'sun',
-  28 => 'swap',
-  29 => 'tree',
-  30 => 'undo',
-  31 => 'upload',
-  32 => 'user',
-  33 => 'users',
-  34 => 'x',
+  11 => 'fullscreen',
+  12 => 'fullscreen-exit',
+  13 => 'history',
+  14 => 'home',
+  15 => 'jump',
+  16 => 'link',
+  17 => 'lock',
+  18 => 'logo',
+  19 => 'logout',
+  20 => 'minus',
+  21 => 'moon',
+  22 => 'pencil',
+  23 => 'plus',
+  24 => 'printer',
+  25 => 'rings',
+  26 => 'rings-broken',
+  27 => 'share',
+  28 => 'sprout',
+  29 => 'sun',
+  30 => 'swap',
+  31 => 'tree',
+  32 => 'undo',
+  33 => 'upload',
+  34 => 'user',
+  35 => 'users',
+  36 => 'x',
 );
 
 function fgIconSprite(): string
@@ -60,6 +62,8 @@ function fgIconSprite(): string
 <symbol id="i-expand" viewBox="0 0 24 24"><path d="M10 12H8" /> <path d="M12 16v6" /> <path d="M12 2v6" /> <path d="M16 12h-2" /> <path d="M22 12h-2" /> <path d="M4 12H2" /> <path d="m9 19 3 3 3-3" /> <path d="m9 5 3-3 3 3" /></symbol>
 <symbol id="i-fit" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3" /> <path d="M21 8V5a2 2 0 0 0-2-2h-3" /> <path d="M3 16v3a2 2 0 0 0 2 2h3" /> <path d="M16 21h3a2 2 0 0 0 2-2v-3" /></symbol>
 <symbol id="i-folder" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></symbol>
+<symbol id="i-fullscreen" viewBox="0 0 24 24"><path d="m15 15 6 6" /> <path d="m15 9 6-6" /> <path d="M21 16v5h-5" /> <path d="M21 8V3h-5" /> <path d="M3 16v5h5" /> <path d="m3 21 6-6" /> <path d="M3 8V3h5" /> <path d="M9 9 3 3" /></symbol>
+<symbol id="i-fullscreen-exit" viewBox="0 0 24 24"><path d="m15 15 6 6m-6-6v4.8m0-4.8h4.8" /> <path d="M9 19.8V15m0 0H4.2M9 15l-6 6" /> <path d="M15 4.2V9m0 0h4.8M15 9l6-6" /> <path d="M9 4.2V9m0 0H4.2M9 9 3 3" /></symbol>
 <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /> <path d="M12 7v5l4 2" /></symbol>
 <symbol id="i-home" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /> <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></symbol>
 <symbol id="i-jump" viewBox="0 0 24 24"><path d="M7 7h10v10" /> <path d="M7 17 17 7" /></symbol>

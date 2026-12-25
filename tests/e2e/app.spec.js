@@ -402,6 +402,29 @@ test('bagan: gaya poster berwarna per cabang, bisa diganti ke klasik dan diingat
     await page.selectOption('#tree-color', 'cabang');
 });
 
+test('bagan: layar penuh, kartu detail tetap bisa dibuka, lalu kembali normal', async () => {
+    await page.evaluate(() => { location.hash = '#/silsilah'; });
+    await expect(page.locator('#tree-canvas .person-card').first()).toBeVisible();
+    const tinggiAwal = await page.locator('#tree-viewport').evaluate((el) => el.offsetHeight);
+    await page.click('#btn-fullscreen');
+    await expect(page.locator('html')).toHaveClass(/tree-fs/);
+    await expect(page.locator('#btn-fullscreen')).toHaveAttribute('aria-pressed', 'true');
+    const tinggiPenuh = await page.locator('#tree-viewport').evaluate((el) => el.offsetHeight);
+    expect(tinggiPenuh).toBeGreaterThan(tinggiAwal);
+    // kartu detail tampil di atas bagan layar penuh
+    await page.locator('#tree-canvas .person-card').first().click();
+    await expect(page.locator('#modal-detail')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#modal-detail')).toBeHidden();
+    // keluar: tombol yang sama, atau pindah halaman
+    if (await page.locator('html').evaluate((el) => el.classList.contains('tree-fs'))) await page.click('#btn-fullscreen');
+    await expect(page.locator('html')).not.toHaveClass(/tree-fs/);
+    await page.keyboard.press('f');
+    await expect(page.locator('html')).toHaveClass(/tree-fs/);
+    await page.evaluate(() => { location.hash = '#/anggota'; });
+    await expect(page.locator('html')).not.toHaveClass(/tree-fs/);
+});
+
 test('ikon: semua SVG menunjuk simbol yang ada dan tidak ada emoji di antarmuka', async () => {
     for (const r of ['beranda', 'silsilah', 'anggota', 'pernikahan', 'suksesi', 'riwayat']) {
         await page.evaluate((h) => { location.hash = '#/' + h; }, r);

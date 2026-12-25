@@ -138,6 +138,9 @@ function asset(string $path): string
                 <button type="button" class="icon-btn" data-action="tree-expand" aria-label="Buka semua cabang" title="Buka semua cabang"><?= icon('expand') ?></button>
                 <button type="button" class="icon-btn" data-action="tree-collapse" aria-label="Ringkas cabang" title="Ringkas cabang"><?= icon('collapse') ?></button>
                 <button type="button" class="icon-btn" data-action="tree-print" aria-label="Cetak bagan" title="Cetak bagan"><?= icon('printer') ?></button>
+                <button type="button" class="icon-btn" id="btn-fullscreen" data-action="tree-fullscreen" aria-pressed="false" aria-label="Layar penuh" title="Layar penuh (F)">
+                    <span class="fs-off"><?= icon('fullscreen') ?></span><span class="fs-on"><?= icon('fullscreen-exit') ?></span>
+                </button>
             </div>
 
             <div id="tree-viewport" class="tree-viewport" tabindex="0" aria-label="Bagan silsilah. Tarik untuk menggeser, Ctrl+scroll untuk zoom.">

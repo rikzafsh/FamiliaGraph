@@ -21,7 +21,7 @@ dan cek hubungan kekerabatan (sepupu, paman, ipar, kakek buyut, dst.).
 
 **Ramah pengguna**
 - Beranda dengan statistik, daftar "perlu dilengkapi", dan panduan awal untuk database kosong.
-- Bagan: **zoom, geser (tarik / pinch), cari nama lalu otomatis menyorot, ringkas/buka cabang, mode Keturunan ↑ Leluhur, cetak**.
+- Bagan: **zoom, geser (tarik / pinch), cari nama lalu otomatis menyorot, ringkas/buka cabang, mode Keturunan ↑ Leluhur, cetak, layar penuh** (tombol di pojok bagan atau tombol **F**; keluar dengan tombol yang sama atau **Esc**).
 - Dua gaya bagan (pilihan **Gaya** di atas bagan, diingat di browser):
   - **Poster** (bawaan): kotak datar berwarna dengan foto persegi di kiri, gelar di atas nama, garis tebal
     sewarna cabang, pita nama keluarga di puncak, latar krem berbingkai cokelat. **Warna** bisa *per cabang*
